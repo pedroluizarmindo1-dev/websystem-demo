@@ -1,5 +1,6 @@
 import {mkdtempSync,cpSync,mkdirSync,symlinkSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';import {spawn} from 'node:child_process';import {setTimeout as delay} from 'node:timers/promises';
+import {freePort} from './lib/free-port.mjs';
 const root=resolve(import.meta.dirname,'..'),temp=mkdtempSync(join(tmpdir(),'ws-history-'));let child;
 const check=(x,msg)=>{if(!x)throw Error(msg)};
 try{
@@ -8,7 +9,7 @@ try{
  const h=hashPassword('integration-admin-password-123456');
  const user=authdb.prepare('INSERT INTO users(username,password_salt,password_hash,role) VALUES (?,?,?,?)').run('history-admin',h.salt,h.hash,'admin');
  const token=issue({id:Number(user.lastInsertRowid)});
- const port=String(38000+Math.floor(Math.random()*900));const base='http://127.0.0.1:'+port;
+ const port=String(await freePort());const base='http://127.0.0.1:'+port;
  child=spawn(process.execPath,[join(temp,'api/server.mjs')],{cwd:temp,env:{...process.env,PORT:port,HOST:'127.0.0.1',APP_ORIGIN:'https://unlockertools.tech',ADMIN_ALLOWED_IPS:'127.0.0.1',WALLET_REQUESTS_ENABLED:'false'},stdio:'pipe'});
  let ready=false;for(let i=0;i<50;i++){try{if((await fetch(base+'/api/health')).ok){ready=true;break}}catch{}await delay(200)}check(ready,'startup');
  async function req(path,method='GET',body,auth=true){const r=await fetch(base+path,{method,headers:{Origin:'https://unlockertools.tech','Content-Type':'application/json',...(auth?{Cookie:'ws_session='+token}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()}}

@@ -13,6 +13,7 @@ import tls from 'node:tls';
 import http from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
+import {freePort} from './lib/free-port.mjs';
 
 const root=resolve(import.meta.dirname,'..'),temp=mkdtempSync(join(tmpdir(),'ws-register-')),origin='https://unlockertools.tech';
 const check=(ok,msg)=>{if(!ok)throw Error('CLIENT_REGISTER_FAIL: '+msg)};
@@ -62,7 +63,7 @@ try{
  const {authdb,hashPassword,issue}=await import('file://'+join(temp,'api/auth.mjs'));
  const h=hashPassword('isolated-register-admin-password-123');
  const adminToken=issue({id:Number(authdb.prepare('INSERT INTO users(username,password_salt,password_hash,role) VALUES (?,?,?,?)').run('register-admin',h.salt,h.hash,'admin').lastInsertRowid)});
- const port=String(39000+Math.floor(Math.random()*900));
+ const port=String(await freePort());
  let output='';
  // retryMs: background retry interval of the mail outbox (long in the first phase so admin counts stay deterministic).
  const startServer=retryMs=>{

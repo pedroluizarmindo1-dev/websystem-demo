@@ -7,6 +7,7 @@ import {spawn} from 'node:child_process';
 import {createHash,randomBytes} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
+import {freePort} from './lib/free-port.mjs';
 const root=resolve(import.meta.dirname,'..'),temp=mkdtempSync(join(tmpdir(),'ws-dhru-idempotency-'));
 let child,stderr='';
 try{
@@ -18,7 +19,7 @@ try{
  const token='ws_'+randomBytes(32).toString('hex');
  const keyHash=createHash('sha256').update(token).digest('hex');
  db.prepare("INSERT INTO reseller_keys(label,token_hash,allowed_ip) VALUES ('Reseller',?,'127.0.0.1')").run(keyHash);
- const port=String(39000+Math.floor(Math.random()*1000)),base='http://127.0.0.1:'+port;
+ const port=String(await freePort()),base='http://127.0.0.1:'+port;
  child=spawn(process.execPath,[join(temp,'api/server.mjs')],{cwd:temp,env:{...process.env,HOST:'127.0.0.1',PORT:port,APP_ORIGIN:'https://unlockertools.tech',ADMIN_ALLOWED_IPS:'127.0.0.1',TRUST_PROXY:'loopback'},stdio:'pipe'});
  child.stderr.on('data',d=>{stderr+=d.toString()});
  let ready=false;
