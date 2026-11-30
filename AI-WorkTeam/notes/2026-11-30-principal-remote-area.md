@@ -2,7 +2,7 @@
 id: PRI-20261130-remote-area
 agente: Principal
 data: 2026-11-30
-pr: 'ver PR da branch'
+pr: 64
 branch: agent/client-remote-area
 base_sha: 3e1c4de
 final_sha: 0f4372a
