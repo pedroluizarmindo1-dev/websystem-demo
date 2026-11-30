@@ -141,32 +141,57 @@ app.post('/api/integrations/imeive/sync',integrationAdmin,async(req,res)=>{
  try{const result=await performSupplierSync();res.json({ok:true,...result})}
  catch(e){res.status(502).json({ok:false,error:e.message})}
 });
-// Public storefront exposes ONLY allowlisted descriptive fields, never prices or supplier IDs.
-app.get('/api/public/services/:id',rateLimit({max:90,windowMs:60000,keyPrefix:'public-service-detail'}),(req,res)=>{
+// Public storefront exposes descriptive fields. The signed-in client routes add commercial prices.
+const catalogRate=()=>get('SELECT rate FROM exchange_rates ORDER BY id DESC LIMIT 1')?.rate;
+const catalogPrice=(service,priceUsd,rate)=>service.catalog_source==='imeive'&&rate>0
+ ? {price_brl:priceService({...service,price_usd:priceUsd},rate).selling_brl,currency:'BRL'}
+ : {};
+const serviceDetail=(includePrices)=>(req,res)=>{
  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Serviço inválido'});
  const row=get("SELECT id,name,category,brand,model,eta,price_usd,source,available FROM services WHERE id=? AND (available=1 OR source='telegram-announcement')",id);
  if(!row)return res.status(404).json({error:'Serviço indisponível'});
- const {price_usd,source,available,...service}=row;const rate=get('SELECT rate FROM exchange_rates ORDER BY id DESC LIMIT 1')?.rate;
- res.setHeader('Cache-Control','public, max-age=60');res.json({...service,availability:available===1?'confirmed':'reference_only',catalog_source:source==='imeive'?'imeive':source==='telegram-announcement'?'public_announcement':'manual',...(source==='imeive'&&rate>0?{price_brl:priceService({...service,price_usd},rate).selling_brl,currency:'BRL'}:{})});
-});
-app.get('/api/public/catalog',rateLimit({max:90,windowMs:60000,keyPrefix:'public-catalog'}),(req,res)=>{
+ const {price_usd,source,available,...description}=row;
+ const service={...description,availability:available===1?'confirmed':'reference_only',catalog_source:source==='imeive'?'imeive':source==='telegram-announcement'?'public_announcement':'manual'};
+ if(!includePrices)res.setHeader('Cache-Control','public, max-age=60');
+ res.json({...service,...catalogPrice(service,price_usd,includePrices?catalogRate():null)});
+};
+// Supplier groups are the second level under IMEI, Server and Remote.
+const catalogType=`CASE WHEN services.source='imeive' THEN
+ CASE (SELECT CASE WHEN json_valid(metadata_json) THEN UPPER(TRIM(json_extract(metadata_json,'$.serviceType'))) END
+       FROM supplier_service_fields WHERE external_id=services.external_id)
+ WHEN 'IMEI' THEN 'IMEI' WHEN 'IMEISERVICELIST' THEN 'IMEI'
+ WHEN 'SERVER' THEN 'SERVER' WHEN 'SERVERSERVICELIST' THEN 'SERVER'
+ WHEN 'REMOTE' THEN 'REMOTE' WHEN 'REMOTESERVICELIST' THEN 'REMOTE'
+ ELSE 'OTHER' END ELSE 'OTHER' END`;
+const catalogList=(includePrices)=>(req,res)=>{
  const query=String(req.query.q||'').trim().slice(0,80);
- const category=String(req.query.category||'').trim().slice(0,80);
+ const category=String(req.query.category||'').trim().slice(0,180);
  const limit=Math.min(60,Math.max(1,Number.parseInt(req.query.limit,10)||24));
  const offset=Math.min(10000,Math.max(0,Number.parseInt(req.query.offset,10)||0));
  const where=["(available=1 OR source='telegram-announcement')"];const params=[];
  if(query){where.push('(name LIKE ? OR category LIKE ? OR brand LIKE ? OR model LIKE ?)');params.push(...Array(4).fill('%'+query+'%'))}
- const main=String(req.query.main||'').trim().toUpperCase();if(['IMEI','SERVER','REMOTE','OTHER'].includes(main)){where.push(main==='OTHER'?"(source!='imeive' OR COALESCE((SELECT UPPER(json_extract(metadata_json,'$.serviceType')) FROM supplier_service_fields WHERE external_id=services.external_id),'OTHER') NOT IN ('IMEI','SERVER','REMOTE'))":"UPPER(COALESCE((SELECT json_extract(metadata_json,'$.serviceType') FROM supplier_service_fields WHERE external_id=services.external_id),''))=?");if(main!=='OTHER')params.push(main)}
+ const main=String(req.query.main||'').trim().toUpperCase();
+ if(['IMEI','SERVER','REMOTE','OTHER'].includes(main)){
+  where.push(catalogType+'=?');
+  params.push(main);
+ }
  const facetWhere=[...where],facetParams=[...params];
  if(category){where.push('category=?');params.push(category)}
  const services=all(`SELECT id,name,category,brand,model,eta,price_usd,CASE WHEN available=1 THEN 'confirmed' ELSE 'reference_only' END AS availability,CASE WHEN source='imeive' THEN 'imeive' WHEN source='telegram-announcement' THEN 'public_announcement' ELSE 'manual' END AS catalog_source FROM services WHERE ${where.join(' AND ')} ORDER BY CASE WHEN source='imeive' THEN 0 WHEN available=1 THEN 1 ELSE 2 END,category,name,id LIMIT ? OFFSET ?`,...params,limit,offset);
- const rate=get('SELECT rate FROM exchange_rates ORDER BY id DESC LIMIT 1')?.rate;
- const listed=services.map(({price_usd,...service})=>({...service,...(service.catalog_source==='imeive'&&rate>0?{price_brl:priceService({...service,price_usd},rate).selling_brl,currency:'BRL'}:{})}));
+ const rate=includePrices?catalogRate():null;
+ const listed=services.map(({price_usd,...service})=>({...service,...catalogPrice(service,price_usd,rate)}));
  const total=get(`SELECT COUNT(*) AS n FROM services WHERE ${where.join(' AND ')}`,...params)?.n||0;
- const hierarchy=all(`SELECT s.category,COALESCE(json_extract(m.metadata_json,'$.serviceType'),'OTHER') AS service_type,COUNT(*) AS total FROM services s LEFT JOIN supplier_service_fields m ON m.external_id=s.external_id WHERE s.available=1 OR s.source='telegram-announcement' GROUP BY s.category,service_type ORDER BY total DESC LIMIT 500`).map(x=>({main_category:['IMEI','SERVER','REMOTE'].includes(String(x.service_type).toUpperCase())?String(x.service_type).toUpperCase():'OTHER',category:x.category,subcategory:'Geral',total:x.total}));
+ const hierarchy=all(`SELECT category,${catalogType} AS main_category,COUNT(*) AS total FROM services
+  WHERE available=1 OR source='telegram-announcement' GROUP BY category,main_category ORDER BY total DESC,category LIMIT 500`)
+  .map(group=>({...group,subcategory:'Geral'}));
  const categories=all(`SELECT category,COUNT(*) AS total FROM services WHERE ${facetWhere.join(' AND ')} GROUP BY category ORDER BY total DESC,category`,...facetParams);
- res.setHeader('Cache-Control','public, max-age=60');res.json({services:listed,categories,hierarchy,total,offset,has_more:offset+listed.length<total});
-});
+ if(!includePrices)res.setHeader('Cache-Control','public, max-age=60');
+ res.json({services:listed,categories,hierarchy,total,offset,has_more:offset+listed.length<total});
+};
+app.get('/api/public/services/:id',rateLimit({max:90,windowMs:60000,keyPrefix:'public-service-detail'}),serviceDetail(false));
+app.get('/api/public/catalog',rateLimit({max:90,windowMs:60000,keyPrefix:'public-catalog'}),catalogList(false));
+app.get('/api/client/services/:id',walletApi.client,serviceDetail(true));
+app.get('/api/client/catalog',walletApi.client,catalogList(true));
 // All application data requires login, including catalog and prices.
 // Legacy management endpoints are admin-only until finer-grained RBAC is implemented.
 app.use('/api',integrationAdmin);
