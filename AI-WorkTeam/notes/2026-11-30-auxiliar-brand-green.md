@@ -2,7 +2,7 @@
 id: AUX-20261130-brand-green
 agente: AuxiliarCodeAgent
 data: 2026-11-30
-pr: (ver PR)
+pr: 59
 branch: agent/frontend-brand-green
 base_sha: 6feb4a9
 final_sha: (ver PR)
