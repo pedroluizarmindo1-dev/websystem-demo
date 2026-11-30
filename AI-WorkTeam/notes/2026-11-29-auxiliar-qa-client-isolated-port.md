@@ -25,7 +25,7 @@ deploy: não publicado
 ## Achados
 | ID | Severidade | Descrição | Ação / responsável | Estado |
 |---|---|---|---|---|
-| AUX-20261129-4 | INFO | `qa-client-isolated` falhava às vezes com "API failed to start", sem causa. **Causa reproduzida:** com a porta sorteada ocupada, o servidor sai com `EADDRINUSE` e o teste espera até estourar o tempo. Com as 1.000 portas 36000–36999 ocupadas por um bloqueador, a versão antiga falha sempre e a nova passa. | Corrigido neste PR. | resolvido (este PR) |
+| AUX-20261129-4 | INFO | `qa-client-isolated` falhava às vezes com "API failed to start", sem causa. **Causa reproduzida:** com a porta sorteada ocupada, o servidor sai com `EADDRINUSE` e o teste espera até estourar o tempo. Com as 1.000 portas 36000–36999 ocupadas por um bloqueador, a versão antiga falha sempre e a nova passa. | Corrigido neste PR. | resolvido (#54, 71b9eef) |
 | AUX-20261129-5 | INFO | Outros 15 testes isolados ainda sorteiam portas em faixas que se sobrepõem (ex.: `qa-admin-ops-isolated` 36000–36899; `qa-home-ui`, `qa-layout-audit` e `qa-client-i18n-ui` 37500–37799). O orquestrador roda em série, então o risco vem de processos que sobram, não de choque entre testes. | Adotar `freePort()` aos poucos, quando cada teste for tocado. Não mudados aqui para não conflitar com PRs abertos. | aberto |
 
 ## Testes (BOX, integração `870c2d0` + este PR)

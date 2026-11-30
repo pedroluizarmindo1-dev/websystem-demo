@@ -22,7 +22,7 @@ deploy: não publicado
 | ID | Severidade | Descrição | Ação / responsável | Estado |
 |---|---|---|---|---|
 | AUX-20261128-33 | AVISO | O deploy 46162987126 (`b9b516a`) aguarda aprovação de `production` e segura o grupo de concorrência do workflow. As execuções de QA por push de `cfe918d` e `8fc3bf8` foram **canceladas**, e a de `31a4282` (46166682614) está **pendente**. Enquanto ele esperar, a integração fica sem QA do workflow de release. | Dono ou principal: rejeitar ou cancelar 46162987126 (é anterior a #47) e despachar no candidato final depois dos merges. | resolvido (46162987126 cancelled; QA de push da integração voltou a rodar: 01:50Z success) |
-| AUX-20261128-34 | INFO | Os PRs abertos restantes (#43, #45, #46 e #51) têm código do AuxiliarCodeAgent. Por isso o revisor só comenta: a aprovação precisa vir de `pedroluizarmindo1-dev` ou do principal. | Dono ou principal: revisar e aprovar. Ordem: #43 → #45 → #46; o #51 é independente. | aberto (#43 e #45 integrados; resta #46) |
+| AUX-20261128-34 | INFO | Os PRs abertos restantes (#43, #45, #46 e #51) têm código do AuxiliarCodeAgent. Por isso o revisor só comenta: a aprovação precisa vir de `pedroluizarmindo1-dev` ou do principal. | Dono ou principal: revisar e aprovar. Ordem: #43 → #45 → #46; o #51 é independente. | resolvido (#43, #45, #46 integrados; 1dcc5fe) |
 
 ## Testes (BOX, árvore `38275e3`)
 - `npm run build` ok; `npm audit --omit=dev --audit-level=high`: 0 vulnerabilidades.

@@ -38,7 +38,7 @@ deploy: não publicado
 | AUX-20261128-13 | AVISO | Um envio `incerto` (conexão caiu, resposta ilegível ou `enviando` parado há mais de 5 min) **nunca** é repetido automaticamente, por design: repetir pode duplicar o pedido no fornecedor. | O admin confere no painel do fornecedor e marca "Consta", com o REFERENCEID, ou "Não consta". Não "corrigir" isso com retry automático. | aceito (regra do usuário: envio supervisionado) |
 | AUX-20261128-14 | AVISO | O endpoint de produção é fixo (`https://imeiveserver.com/api/index.php`). Se `IMEIVE_API_URL` no host for diferente, o módulo fica "não configurado". O catálogo atual já exige o mesmo valor. | Nenhuma, se o catálogo funciona. Diagnóstico: `/api/admin/supplier/status` → `configured`. | aceito |
 | AUX-20261128-15 | INFO | O simulador DHRU (`127.0.0.1`) só é aceito com `NODE_ENV=test`. | Não relaxar essa regra em produção. | aceito |
-| AUX-20261128-16 | AVISO | Está empilhado sobre o #45 e o #43. | Merge na ordem #43 → #45 → #46. | aberto |
+| AUX-20261128-16 | AVISO | Está empilhado sobre o #45 e o #43. | Merge na ordem #43 → #45 → #46. | resolvido (#46 integrado em 1dcc5fe) |
 
 ## Testes
 - `qa-supplier-orders-isolated` (simulador DHRU, **sem pedidos reais**) — PASS. Cobre:
