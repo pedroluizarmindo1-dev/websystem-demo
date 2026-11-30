@@ -152,3 +152,6 @@ function resultButton(id){const box=el('div','');box.className='ca-result';const
  box.append(b);return box}
 // "1 pedido", "2 pedidos": counts shown to the customer agree in number (AI-WorkTeam AUX-20261128-31).
 function plural(n,one,many){return n+' '+(Number(n)===1?one:many)}
+
+const linkedPanel=location.pathname.match(/^\/client\/(support|orders)\/?$/)?.[1];
+if(linkedPanel)selectPanel(linkedPanel);
