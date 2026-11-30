@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
-const port=String(32000+Math.floor(Math.random()*1500));
+import {freePort} from './lib/free-port.mjs';
+const port=String(await freePort());
 const child=spawn(process.execPath,['api/server.mjs'],{env:{...process.env,PORT:port,HOST:'127.0.0.1',WALLET_REQUESTS_ENABLED:'false',APP_ORIGIN:'https://unlockertools.tech',ADMIN_ALLOWED_IPS:'127.0.0.1'},stdio:'pipe'});
 let stderr='';child.stderr.on('data',d=>stderr+=String(d).slice(-800));
 const base='http://127.0.0.1:'+port;

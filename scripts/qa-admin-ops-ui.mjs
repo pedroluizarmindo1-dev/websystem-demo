@@ -10,6 +10,7 @@ import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
 import puppeteer from 'puppeteer-core';
+import {freePort} from './lib/free-port.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const chrome=[process.env.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium','/usr/bin/chromium-browser','/opt/google/chrome/chrome'].find(p=>p&&existsSync(p));
@@ -17,7 +18,7 @@ if(!chrome){console.error('ADMIN_OPS_UI_BLOCKED: Chrome not found (set CHROME_PA
 if(!existsSync(join(root,'dist','index.html'))){console.error('ADMIN_OPS_UI_BLOCKED: dist/ missing, run "npm run build" first');process.exit(2)}
 
 const temp=mkdtempSync(join(tmpdir(),'ws-adminops-ui-')),downloads=join(temp,'downloads'),shots=join(root,'reports','admin-ops-ui');
-const port=String(37000+Math.floor(Math.random()*900)),base='http://127.0.0.1:'+port,password='isolated-admin-ops-ui-password-123';
+const port=String(await freePort()),base='http://127.0.0.1:'+port,password='isolated-admin-ops-ui-password-123';
 const check=(ok,msg)=>{if(!ok)throw Error('ADMIN_OPS_UI_FAIL: '+msg)};
 const clean=s=>String(s).replace(/\s+/g,' ').trim();
 let child,browser;

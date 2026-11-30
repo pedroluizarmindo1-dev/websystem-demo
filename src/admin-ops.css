@@ -21,7 +21,7 @@
 .opsPage .opsNumber{text-align:right}
 .opsBars{display:flex;align-items:flex-end;gap:2px;height:140px;padding:18px 21px 0}
 .opsBar{flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end}
-.opsBar span{display:block;width:100%;min-height:2px;border-radius:3px 3px 0 0;background:var(--ws-accent,#2DD4BF)}
+.opsBar span{display:block;width:100%;min-height:2px;border-radius:3px 3px 0 0;background:var(--ws-accent,var(--ut-brand))}
 .opsBar.opsBarEmpty span{background:var(--ws-border,#303030)}
 .opsBarsAxis{display:flex;justify-content:space-between;gap:12px;padding:8px 21px 16px;color:var(--ws-muted,#a3a3a3);font-size:11px}
 /* Administrators get a sixth dock entry: keep the bottom dock on one row and let the labels wrap instead of colliding. */

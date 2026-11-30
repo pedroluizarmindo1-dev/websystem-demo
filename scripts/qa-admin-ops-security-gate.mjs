@@ -7,10 +7,11 @@ import {resolve,join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
+import {freePort} from './lib/free-port.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const tmp=mkdtempSync(join(tmpdir(),'ws-admin-security-'));
-const port=String(40000+Math.floor(Math.random()*12000));
+const port=String(await freePort());
 const base='http://127.0.0.1:'+port;
 const allowed='https://unlockertools.tech';
 let server;
@@ -41,7 +42,7 @@ try {
     await delay(200);
   }
   assert(ready,'isolated API did not start');
-  db=new DatabaseSync(join(tmp,'data','websystem.sqlite'));
+  db=new DatabaseSync(join(tmp,'data','websystem.sqlite'));db.exec('PRAGMA busy_timeout=15000'); // the server writes at startup too: wait for its lock instead of failing
   const routes=['/api/admin/ops/orders','/api/admin/ops/orders.csv',
     '/api/admin/ops/summary','/api/admin/ops/client-drafts','/api/admin/ops/audit'];
   for(const route of routes){

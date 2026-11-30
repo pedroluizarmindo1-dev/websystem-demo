@@ -11,6 +11,7 @@ import {resolve,join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
+import {freePort} from './lib/free-port.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const chrome=[process.env.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium','/usr/bin/chromium-browser','/opt/google/chrome/chrome'].find(p=>p&&existsSync(p));
@@ -25,7 +26,7 @@ try{
   temp=mkdtempSync(join(tmpdir(),'ws-layout-'));
   cpSync(join(root,'api'),join(temp,'api'),{recursive:true});cpSync(join(root,'dist'),join(temp,'dist'),{recursive:true});mkdirSync(join(temp,'data'));
   symlinkSync(join(root,'node_modules'),join(temp,'node_modules'),'dir');
-  const port=String(37500+Math.floor(Math.random()*300));base='http://127.0.0.1:'+port;
+  const port=String(await freePort());base='http://127.0.0.1:'+port;
   child=spawn(process.execPath,[join(temp,'api/server.mjs')],{cwd:temp,env:{...process.env,PORT:port,HOST:'127.0.0.1',APP_ORIGIN:base,DEMO_MODE:'false',COOKIE_SECURE:'false',WALLET_REQUESTS_ENABLED:'false'},stdio:'ignore'});
   let ready=false;for(let i=0;i<60;i++){try{if((await fetch(base+'/api/health')).ok){ready=true;break}}catch{}await delay(200)}
   if(!ready)throw Error('LAYOUT_AUDIT_FAIL: server did not start');

@@ -12,6 +12,7 @@ import {resolve,join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
+import {freePort} from './lib/free-port.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const check=(ok,msg)=>{if(!ok)throw Error('SUPPLIER_ORDERS_FAIL: '+msg);console.log('ok -',msg)};
@@ -40,7 +41,7 @@ try{
  temp=mkdtempSync(join(tmpdir(),'ws-supplier-'));
  cpSync(join(root,'api'),join(temp,'api'),{recursive:true});mkdirSync(join(temp,'data'));symlinkSync(join(root,'node_modules'),join(temp,'node_modules'),'dir');
  const withUi=existsSync(join(root,'dist','index.html'));if(withUi)cpSync(join(root,'dist'),join(temp,'dist'),{recursive:true});
- const port=String(38600+Math.floor(Math.random()*300)),base='http://127.0.0.1:'+port;
+ const port=String(await freePort()),base='http://127.0.0.1:'+port;
  const {authdb,hashPassword,issue}=await import('file://'+join(temp,'api/auth.mjs'));
  const h=hashPassword(ADMIN_PASSWORD);
  const admin=issue({id:Number(authdb.prepare('INSERT INTO users(username,password_salt,password_hash,role) VALUES (?,?,?,?)').run('supplier-admin',h.salt,h.hash,'admin').lastInsertRowid)});

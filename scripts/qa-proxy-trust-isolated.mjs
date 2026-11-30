@@ -11,6 +11,7 @@ import http from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
 import {resolveTrustProxy} from '../api/proxy-trust.mjs';
+import {freePort} from './lib/free-port.mjs';
 
 const root=resolve(import.meta.dirname,'..'),origin='https://unlockertools.tech';
 const check=(ok,msg)=>{if(!ok)throw Error('PROXY_TRUST_FAIL: '+msg)};
@@ -24,7 +25,7 @@ async function start(extraEnv,{expectExit=false}={}){
  const temp=mkdtempSync(join(tmpdir(),'ws-proxytrust-'));temps.push(temp);
  cpSync(join(root,'api'),join(temp,'api'),{recursive:true});mkdirSync(join(temp,'data'));
  symlinkSync(join(root,'node_modules'),join(temp,'node_modules'),'dir');
- const port=String(38000+Math.floor(Math.random()*900));
+ const port=String(await freePort());
  const env={...process.env,PORT:port,HOST:'0.0.0.0',APP_ORIGIN:origin,ADMIN_ALLOWED_IPS:ADMIN_IP,WALLET_REQUESTS_ENABLED:'false',DEMO_MODE:'false',...extraEnv};
  if(!('TRUST_PROXY' in extraEnv))delete env.TRUST_PROXY;
  const child=spawn(process.execPath,[join(temp,'api/server.mjs')],{cwd:temp,env,stdio:'pipe'});children.push(child);
