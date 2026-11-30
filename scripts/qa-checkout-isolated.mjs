@@ -12,6 +12,7 @@ import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
 import {priceService} from '../api/pricing.mjs';
+import {freePort} from './lib/free-port.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const check=(ok,msg)=>{if(!ok)throw Error('CHECKOUT_FAIL: '+msg);console.log('ok -',msg)};
@@ -21,7 +22,7 @@ try{
  temp=mkdtempSync(join(tmpdir(),'ws-checkout-'));
  cpSync(join(root,'api'),join(temp,'api'),{recursive:true});mkdirSync(join(temp,'data'));symlinkSync(join(root,'node_modules'),join(temp,'node_modules'),'dir');
  const withUi=existsSync(join(root,'dist','cliente.html'));if(withUi)cpSync(join(root,'dist'),join(temp,'dist'),{recursive:true});
- const port=String(38400+Math.floor(Math.random()*300)),base='http://127.0.0.1:'+port;
+ const port=String(await freePort()),base='http://127.0.0.1:'+port;
  const {authdb,hashPassword,issue}=await import('file://'+join(temp,'api/auth.mjs'));
  const h=hashPassword('isolated-checkout-admin-123');
  const admin=issue({id:Number(authdb.prepare('INSERT INTO users(username,password_salt,password_hash,role) VALUES (?,?,?,?)').run('checkout-admin',h.salt,h.hash,'admin').lastInsertRowid)});
@@ -144,11 +145,28 @@ try{
    check(await page.$$eval('#orders>article .ca-pill',p=>p.some(x=>/Pagamento: Pago/.test(x.textContent))),name+': new order shows paid badge');
    await page.screenshot({path:join(shots,name+'-orders.png'),fullPage:true});
    check(!problems.length,name+': no JS/CSP errors '+problems.join(' | '));await ctx.close();
-  }}finally{await browser.close()}
+  }
+  // Standalone wallet page (/client/wallet): order payments and refunds are labelled and signed, never shown as deposits.
+  for(const loc of ['pt-BR','en']){
+   const ctx=await browser.createBrowserContext();const page=await ctx.newPage();page.setDefaultTimeout(20000);const problems=[];page.on('pageerror',e=>problems.push(e.message));
+   await page.evaluateOnNewDocument(l=>{try{localStorage.setItem('ut_locale',l)}catch{}},loc);
+   const [name,value]=A.cookie.split('=');await page.setCookie({name,value,url:base+'/api/client/'});
+   await page.goto(base+'/client/wallet',{waitUntil:'networkidle0'});await page.waitForSelector('#statement li');
+   const rows=await page.$$eval('#statement li',li=>li.map(x=>({type:x.dataset.type,dir:x.dataset.direction,label:x.querySelector('strong')?.textContent,text:x.textContent})));
+   const want=loc==='en'?{deposit:'Approved top-up',order_payment:'Order payment',order_refund:'Order refund'}:{deposit:'Recarga aprovada',order_payment:'Pagamento de pedido',order_refund:'Estorno de pedido'};
+   const types=new Set(rows.map(r=>r.type));
+   check(['deposit','order_payment','order_refund'].every(t=>types.has(t)),loc+': wallet page lists top-ups, order payments and refunds ('+rows.length+' rows)');
+   check(rows.every(r=>r.label===want[r.type]),loc+': each row has its own label '+JSON.stringify([...new Set(rows.map(r=>r.label))]));
+   check(rows.every(r=>(r.type==='order_payment')===(r.dir==='out')&&(r.dir==='out'?/ · −R\$/.test(r.text):/ · \+R\$/.test(r.text))),loc+': payments are debits (−), top-ups and refunds are credits (+)');
+   check(!rows.some(r=>/Depósito aprovado|\+R\$\s*-/.test(r.text)),loc+': no payment shown as an approved deposit or as "+R$ -"');
+   await page.screenshot({path:join(shots,'wallet-statement-'+loc+'.png'),fullPage:true});
+   check(!problems.length,loc+': wallet page without JS errors '+problems.join(' | '));await ctx.close();
+  }
+  }finally{await browser.close()}
  }else console.log('skip - browser phase (dist/ or Chrome missing)');
  check(!/\b490154203237518\b/.test(stderr),'server logs do not contain the IMEI');
  db.close();
- console.log('CHECKOUT_PASS: server pricing, insufficient balance, price change, idempotency and concurrency, isolation, draft rules, refunds once, statement, admin details'+(withUi&&chrome?', client-area UI':''));
+ console.log('CHECKOUT_PASS: server pricing, insufficient balance, price change, idempotency and concurrency, isolation, draft rules, refunds once, statement, admin details'+(withUi&&chrome?', client-area UI, standalone wallet statement (pt-BR/en)':''));
 }finally{
  if(child){child.kill('SIGTERM');await delay(150)}
  if(temp)rmSync(temp,{recursive:true,force:true});
