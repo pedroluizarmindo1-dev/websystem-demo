@@ -13,7 +13,7 @@ let child,stderr='';
 try{
  cpSync(join(root,'api'),join(temp,'api'),{recursive:true});
  mkdirSync(join(temp,'data'));symlinkSync(join(root,'node_modules'),join(temp,'node_modules'),'dir');
- const db=new DatabaseSync(join(temp,'data','websystem.sqlite'));
+ const db=new DatabaseSync(join(temp,'data','websystem.sqlite'));db.exec('PRAGMA busy_timeout=15000'); // the server writes at startup too: wait for its lock instead of failing
  db.exec(readFileSync(join(temp,'api','schema.sql'),'utf8'));
  db.prepare("INSERT INTO services(name,category,price_usd) VALUES ('Test','gsm',10)").run();
  const token='ws_'+randomBytes(32).toString('hex');

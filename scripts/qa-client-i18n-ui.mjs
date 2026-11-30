@@ -40,7 +40,7 @@ try{
  const order=(await api('/api/orders',{customer_name:'Cliente QA',device_brand:'Apple',device_model:'iPhone 13',price_brl:120})).id;
  await api('/api/orders/'+order,{status:'em_processamento'},'PATCH');
  await api('/api/admin/client-area/users/'+client.id+'/orders',{order_id:order});
- const db=new DatabaseSync(join(temp,'data','websystem.sqlite'));
+ const db=new DatabaseSync(join(temp,'data','websystem.sqlite'));db.exec('PRAGMA busy_timeout=15000'); // the server writes at startup too: wait for its lock instead of failing
  db.prepare('INSERT INTO services(name,category,brand,model,price_usd,eta,available) VALUES (?,?,?,?,?,?,1)').run('QA Unlock Code Samsung','Desbloqueio de rede','Samsung','Galaxy',5,'1-2 h');db.close();
 
  browser=await puppeteer.launch({executablePath:chrome,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
