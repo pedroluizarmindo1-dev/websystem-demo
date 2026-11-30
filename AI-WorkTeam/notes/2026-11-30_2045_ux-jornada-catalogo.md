@@ -46,4 +46,4 @@ deploy: não publicado
 | AUX-20261130-11 | INFO | Taxonomia fragmentada (79 categorias do fornecedor, 32 com até 2 serviços; temas repetidos com o Telegram). | Proposta A no diário: dois níveis, temas definidos pelo proprietário. | aberto |
 | AUX-20261130-12 | INFO | Não há instrumentação de funil. | Proposta B no diário: eventos first-party agregados, sem dados sensíveis. | aberto |
 | AUX-20261130-13 | INFO | Em "Meus pedidos", o título do pedido é "Serviço IMEI · <identificador>", sem o nome do serviço. | Mostrar o nome do serviço (junção com `services` na API do cliente). | aberto |
-| AUX-20261130-6 | AVISO | (Do #62) Pedidos DHRU antigos sem chave de idempotência continuam sem dono: o preenchimento sugerido não entrou no merge. | Principal: decidir; o SQL está na revisão do #62. | aberto |
+| AUX-20261130-6 | AVISO | (Do #62) Pedidos DHRU antigos sem chave de idempotência continuam sem dono: o preenchimento sugerido não entrou no merge. | Decisão do Principal (PRI-20261130-8): manter 404 até haver evidência verificável da credencial; um rótulo único hoje não prova a titularidade histórica. **AuxiliarCodeAgent concorda.** | aceito (Principal) |
