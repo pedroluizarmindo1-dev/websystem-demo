@@ -2,7 +2,7 @@
 id: PRI-20261130-private-catalog
 agente: Principal
 data: 2026-11-30
-pr: 'ver PR da branch'
+pr: 63
 branch: agent/storefront-private-prices
 base_sha: 800d307
 final_sha: ca46364
