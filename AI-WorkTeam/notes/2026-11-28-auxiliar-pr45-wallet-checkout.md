@@ -36,7 +36,7 @@ deploy: não publicado
 | AUX-20261128-8 | ERRO | `Cannot access 'audit' before initialization`: `audit` é definido depois do `mount` em `server.mjs`. | Corrigido: wrapper preguiçoso `(...args)=>audit(...args)`. Não mover a montagem sem manter o wrapper. | resolvido |
 | AUX-20261128-9 | INFO | Teste instável (diferença de 2 centavos): o servidor busca a cotação USD/BRL real ao iniciar e muda o preço no meio do teste. | O teste espera `/api/exchange-rates` e grava a cotação de QA como a mais recente. Vale para qualquer teste com preço. | resolvido |
 | AUX-20261128-10 | INFO | Puppeteer: "Node is either not clickable" porque a re-renderização substitui o nó. | Usar `waitForNetworkIdle` e depois `$eval(el=>el.click())`. | resolvido |
-| AUX-20261128-11 | AVISO | Está empilhado sobre o #43. O merge fora de ordem traz o #43 junto. | Merge na ordem #43 → #45 → #46. | aberto |
+| AUX-20261128-11 | AVISO | Está empilhado sobre o #43. O merge fora de ordem traz o #43 junto. | Merge na ordem #43 → #45 → #46. | resolvido (#43 em 870c2d0, #45 em b6e1e82) |
 
 ## Testes
 - `qa-checkout-isolated` (corrida de duplo clique, saldo insuficiente, estorno único, acesso cruzado entre clientes) e os gates do AGENTS.md — PASS.
