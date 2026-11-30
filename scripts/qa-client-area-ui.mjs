@@ -42,6 +42,26 @@ try{
  const db=new DatabaseSync(join(temp,'data','websystem.sqlite'));db.exec('PRAGMA busy_timeout=5000');
  const ins=db.prepare('INSERT INTO services(name,category,brand,model,price_usd,eta,available) VALUES (?,?,?,?,?,?,1)');
  ins.run('QA iCloud Check','Apple · iCloud / FMI','Apple','iPhone',1,'1-5 min');ins.run('QA Unlock Code Samsung','Desbloqueio de rede','Samsung','Galaxy',5,'1-2 h');
+ const pricedId=Number(db.prepare("INSERT INTO services(name,category,source,price_usd) VALUES ('QA Pricing','QA','imeive',10)").run().lastInsertRowid);
+ db.prepare("INSERT INTO exchange_rates(base,quote,rate,provider) VALUES ('USD','BRL',5,'QA')").run();
+ const clientLogin=await fetch(base+'/api/client/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({email:EMAIL,password:PASSWORD})});
+ check(clientLogin.ok,'client session for catalog prices');
+ const cookie=clientLogin.headers.get('set-cookie').split(';')[0];
+ for(const [route,result] of [['catalog?q=QA%20Pricing',body=>body.services[0]],['services/'+pricedId,body=>body]]){
+  for(const headers of [{},{Cookie:cookie}]){
+   const publicResponse=await fetch(base+'/api/public/'+route,{headers});
+   check(publicResponse.ok,'public '+route);
+   const service=result(await publicResponse.json());
+   check(service&&!Object.keys(service).some(key=>/price|currency/i.test(key)),'public response excludes prices with or without a session');
+  }
+  const anonymousPrivate=await fetch(base+'/api/client/'+route);
+  check(anonymousPrivate.status===401,'private '+route+' requires login');
+  const privateResponse=await fetch(base+'/api/client/'+route,{headers:{Cookie:cookie}});
+  check(privateResponse.ok&&privateResponse.headers.get('cache-control')==='no-store','private price responses prohibit caching');
+  const price=result(await privateResponse.json());
+  check(price.currency==='BRL'&&price.price_brl>0&&!Object.hasOwn(price,'price_usd'),'client receives only the commercial BRL price');
+ }
+ db.prepare('DELETE FROM services WHERE id=?').run(pricedId);
  db.close();
  // Facets must follow the active search/type filters, not show unrelated global categories.
  const facetResponse=await fetch(base+'/api/public/catalog?q='+encodeURIComponent('QA iCloud'));
