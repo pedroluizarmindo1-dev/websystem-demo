@@ -14,6 +14,8 @@ jobs:
           node-version: '24'
       - name: Install inspector dependencies
         run: npm ci --no-audit --no-fund
+      - name: Validate IP gate status contract
+        run: node scripts/qa-web-inspector-status.mjs
       - name: Check build
         run: npm run build
       - name: Inspect published web app

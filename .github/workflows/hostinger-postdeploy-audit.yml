@@ -14,24 +14,24 @@ jobs:
         run: |
           set -euo pipefail
           for path in / /services /client/ /client/orders /client/support /client/wallet /api/health; do
-            code=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "https://unlockertools.tech$path")
+            code=$(curl -sS --connect-timeout 8 --max-time 15 --retry 2 --retry-delay 2 --retry-max-time 45 -o /dev/null -w '%{http_code}' "https://unlockertools.tech$path")
             echo "PUBLIC_ROUTE $path $code"
             test "$code" = 200
           done
           for path in /api/client/wallet; do
-            code=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "https://unlockertools.tech$path")
+            code=$(curl -sS --connect-timeout 8 --max-time 15 --retry 2 --retry-delay 2 --retry-max-time 45 -o /dev/null -w '%{http_code}' "https://unlockertools.tech$path")
             echo "PROTECTED_ROUTE $path $code"
             test "$code" = 401
           done
           for path in /admin/ /api/auth/me /api/admin/wallet/deposits; do
-            code=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "https://unlockertools.tech$path")
+            code=$(curl -sS --connect-timeout 8 --max-time 15 --retry 2 --retry-delay 2 --retry-max-time 45 -o /dev/null -w '%{http_code}' "https://unlockertools.tech$path")
             echo "ADMIN_IP_GATE $path $code"
             test "$code" = 404 || test "$code" = 503
           done
       - name: Verify public security response headers
         run: |
           set -euo pipefail
-          headers=$(curl -fsSI --max-time 15 https://unlockertools.tech/)
+          headers=$(curl -fsSI --connect-timeout 8 --max-time 15 --retry 2 --retry-delay 2 --retry-max-time 45 https://unlockertools.tech/)
           printf '%s\\n' "$headers" | grep -Eiq '^x-content-type-options:[[:space:]]*nosniff'
           printf '%s\\n' "$headers" | grep -Eiq '^x-frame-options:[[:space:]]*DENY'
           printf '%s\\n' "$headers" | grep -Eiq '^referrer-policy:'
