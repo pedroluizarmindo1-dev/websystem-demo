@@ -2,7 +2,7 @@
 id: PRI-20261130-dhru-isolation
 agente: Principal
 data: 2026-11-30
-pr: 'ver PR da branch'
+pr: 62
 branch: agent/commerce-dhru-isolation
 base_sha: 15b7d129a187120ef17274e28fc0db17fd714e86
 final_sha: 780a97e
