@@ -1,6 +1,6 @@
 import {priceService} from './pricing.mjs';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
-import {Router,urlencoded} from 'express';
+import {Router,raw,urlencoded} from 'express';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const safe=(a,b)=>{const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)};
 const error=(res,code,message)=>res.status(code).json({error:message});
@@ -45,7 +45,13 @@ export function mountCommerce(app,db,{adminGuard,config,quote,audit}){
   if(fusion&&String(req.body?.requestformat||'JSON').toUpperCase()!=='JSON')return fail(400,'Formato de resposta não suportado');
   let params={};
   if(fusion&&req.body?.parameters){
-   try{params=parseParameters(req.body.parameters);if(Array.isArray(params))throw Error('Parâmetros inválidos')}
+   try{
+    params=parseParameters(req.body.parameters);
+    if(Array.isArray(params)){
+     if(params.length)throw Error('Parâmetros inválidos');
+     params={};
+    }
+   }
    catch{return fail(400,'Parâmetros inválidos')}
   }
   // The platform-wide admin ledger has no reseller balances.
@@ -81,6 +87,8 @@ export function mountCommerce(app,db,{adminGuard,config,quote,audit}){
    if(!Number.isSafeInteger(serviceId)||serviceId<1||!/^[-A-Za-z0-9]{8,40}$/.test(imei))return fail(400,'Serviço e identificador válidos são obrigatórios');
    if(fusion&&params.QNT!=null&&Number(params.QNT)!==1)return fail(400,'Quantidade não suportada');
    if(fusion){
+    const supported=['ID','IMEI','QNT','CUSTOMFIELD','customfield','client_request_id'];
+    if(Object.entries(params).some(([field,value])=>!supported.includes(field)&&value!=null&&value!==''))return fail(400,'Parâmetros adicionais não suportados');
     for(const field of ['CUSTOMFIELD','customfield']){
      if(!params[field])continue;
      try{if(Object.keys(parseParameters(params[field])).length)return fail(400,'Campos adicionais não suportados')}
@@ -124,11 +132,25 @@ export function mountCommerce(app,db,{adminGuard,config,quote,audit}){
   return fail(400,'Ação não suportada. Use accountinfo, imeiservicelist, placeimeiorder ou getimeiorder.');
  };
  const dispatch=(forceFusion=false)=>(req,res)=>{
-  const fusion=forceFusion||!!req.is('application/x-www-form-urlencoded');
+  const fusion=forceFusion||!!req.is(['application/x-www-form-urlencoded','multipart/form-data']);
   try{return process(req,res,fusion)}
   catch(e){return fusion?fusionError(res,'Não foi possível processar a solicitação'):error(res,400,e.message)}
  };
  router.use(urlencoded({extended:false,limit:'32kb',parameterLimit:12}));
+ router.use(raw({type:'multipart/form-data',limit:'32kb'}));
+ router.use(async(req,res,next)=>{
+  if(!req.is('multipart/form-data'))return next();
+  const fields=new Map();
+  try{
+   const form=await new Response(req.body,{headers:{'Content-Type':req.headers['content-type']}}).formData();
+   for(const [name,value] of form){
+    if(typeof value!=='string'||fields.has(name)||fields.size===12)return fusionError(res,'Formulário DHRU inválido');
+    fields.set(name,value);
+   }
+  }catch{return fusionError(res,'Formulário DHRU inválido')}
+  req.body=Object.fromEntries(fields);
+  next();
+ });
  router.get('/',dispatch());
  router.post('/',dispatch());
  router.post('/api/index.php',dispatch(true));

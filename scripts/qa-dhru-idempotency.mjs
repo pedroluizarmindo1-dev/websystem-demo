@@ -88,11 +88,16 @@ try{
  };
  assert.deepEqual((await form('accountinfo')).SUCCESS[0].AccoutInfo,{credit:0,currency:'BRL'});
  assert.ok((await form('accountinfo',null,token,'Wrong')).ERROR);
+ const multipart=new FormData();
+ for(const [name,value] of Object.entries({username:'Reseller',apiaccesskey:token,action:'accountinfo',parameters:Buffer.from('[]').toString('base64')}))multipart.set(name,value);
+ const multipartResponse=await fetch(base+'/api/dhru/api/index.php',{method:'POST',body:multipart});
+ assert.deepEqual((await multipartResponse.json()).SUCCESS[0].AccoutInfo,{credit:0,currency:'BRL'});
  assert.equal((await form('imeiservicelist',null,token,'Reseller','/api/dhru')).SUCCESS[0].LIST.gsm.SERVICES[1].SERVICEID,1);
  assert.ok(!(await form('imeiservicelist')).SUCCESS[0].LIST.server);
  assert.ok((await form('placeimeiorder',{ID:nonImeiId,IMEI:'QA-DEVICE-03'})).ERROR);
  assert.ok((await form('placeimeiorder','%%%')).ERROR);
  assert.ok((await form('placeimeiorder',{ID:1,IMEI:'QA-DEVICE-03',QNT:2})).ERROR);
+ assert.ok((await form('placeimeiorder',{ID:1,IMEI:'QA-DEVICE-03',NETWORK:'QA'})).ERROR);
  const fusionParams={ID:1,IMEI:'QA-DEVICE-03',QNT:1,client_request_id:'request-fusion-01'};
  const wireOrder=await form('placeimeiorder',fusionParams);
  const reference=wireOrder.SUCCESS?.[0]?.REFERENCEID;
