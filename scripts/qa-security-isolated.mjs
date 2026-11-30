@@ -5,7 +5,8 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
-const root=resolve(import.meta.dirname,'..'),temp=mkdtempSync(join(tmpdir(),'ws-security-')),port=String(37000+Math.floor(Math.random()*1000));
+import {freePort} from './lib/free-port.mjs';
+const root=resolve(import.meta.dirname,'..'),temp=mkdtempSync(join(tmpdir(),'ws-security-')),port=String(await freePort());
 let child,authdb;
 try{
  cpSync(join(root,'api'),join(temp,'api'),{recursive:true});cpSync(join(root,'dist'),join(temp,'dist'),{recursive:true});mkdirSync(join(temp,'data'));symlinkSync(join(root,'node_modules'),join(temp,'node_modules'),'dir');

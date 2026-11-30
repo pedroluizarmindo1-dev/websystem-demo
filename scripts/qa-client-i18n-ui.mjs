@@ -10,6 +10,7 @@ import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
 import puppeteer from 'puppeteer-core';
+import {freePort} from './lib/free-port.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const chrome=[process.env.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium','/usr/bin/chromium-browser','/opt/google/chrome/chrome'].find(p=>p&&existsSync(p));
@@ -22,7 +23,7 @@ const grab=(start,end)=>{const a=src.indexOf(start),b=src.indexOf(end,a);check(a
 const base_=grab('const translations=','\nconst dictionary'),more=grab('const more=','\nconst patterns');
 const known=locale=>new Set(Object.entries({...base_[locale],...more[locale]}).filter(([k,v])=>k!==v&&k.length>3).map(([k])=>k));
 const temp=mkdtempSync(join(tmpdir(),'ws-client-i18n-')),shots=join(root,'reports','client-i18n');
-const port=String(37500+Math.floor(Math.random()*300)),base='http://127.0.0.1:'+port;
+const port=String(await freePort()),base='http://127.0.0.1:'+port;
 const EMAIL='cliente.i18n@example.test',PASSWORD='isolated-client-i18n-password-123';
 let child,browser;
 try{
@@ -95,15 +96,17 @@ try{
    box.append(mk('input',{id:'p5',placeholder:'toString','aria-label':'constructor'}));
    const guard=mk('div',{id:'guard','data-no-translate':''});const inner=mk('section',{});
    inner.append(mk('span',{id:'g1'},'Selecionar serviço'),mk('input',{id:'g2',placeholder:'Buscar por número ou modelo','aria-label':'Selecionar serviço'}));
-   guard.append(inner);box.append(guard,mk('span',{id:'ok1'},'Selecionar serviço'));document.body.append(box);await pause();
+   guard.append(inner);box.append(guard,mk('span',{id:'ok1'},'Selecionar serviço'),mk('span',{id:'e1'},'Saldo insuficiente'),mk('span',{id:'e2'},'Não foi possível confirmar: Link inválido ou expirado. Solicite outro link abaixo.'),mk('span',{id:'e3'},'Olá, Saldo'));document.body.append(box);await pause();
    g('g2').setAttribute('title','Selecionar serviço');g('g2').setAttribute('placeholder','Carregar mais serviços');
    inner.append(mk('input',{id:'g3',placeholder:'Buscar por número ou modelo'}));g('g1').firstChild.nodeValue='Carregar mais serviços';await pause();
    return {proto:['p1','p2','p3','p4','p6'].map(id=>g(id).textContent).concat(g('p5').placeholder,g('p5').getAttribute('aria-label')),
-    guard:[g('g1').textContent,g('g2').placeholder,g('g2').getAttribute('aria-label'),g('g2').title,g('g3').placeholder],ok:g('ok1').textContent,
+    guard:[g('g1').textContent,g('g2').placeholder,g('g2').getAttribute('aria-label'),g('g2').title,g('g3').placeholder],ok:g('ok1').textContent,api:[g('e1').textContent,g('e2').textContent,g('e3').textContent],
     utT:[typeof window.utT('constructor'),window.utT('toString'),window.utT('__proto__')]};
   });
   check(JSON.stringify(r.proto)===JSON.stringify(['constructor','toString','__proto__','hasOwnProperty','valueOf: x','toString','constructor']),locale+': prototype names stay plain text '+JSON.stringify(r.proto));
   check(JSON.stringify(r.guard)===JSON.stringify(['Carregar mais serviços','Carregar mais serviços','Selecionar serviço','Selecionar serviço','Buscar por número ou modelo']),locale+': [data-no-translate] subtree untouched, including later mutations '+JSON.stringify(r.guard));
+  const apiExpect={en:['Insufficient balance','Could not confirm: Invalid or expired link. Request another link below.','Hi, Saldo'],es:['Saldo insuficiente','No se pudo confirmar: Enlace no válido o vencido. Solicite otro enlace abajo.','Hola, Saldo'],'pt-BR':['Saldo insuficiente','Não foi possível confirmar: Link inválido ou expirado. Solicite outro link abaixo.','Olá, Saldo']}[locale];
+  check(JSON.stringify(r.api)===JSON.stringify(apiExpect),locale+': API error messages translated; names inside greetings untouched '+JSON.stringify(r.api));
   check(r.ok===okText,locale+': text outside the protected subtree follows the locale ('+r.ok+')');
   check(JSON.stringify(r.utT)===JSON.stringify(['string','toString','__proto__']),locale+': utT returns strings for prototype names');
   check(!problems.length,locale+': no JS errors in hardening probe '+problems.join(' | '));
