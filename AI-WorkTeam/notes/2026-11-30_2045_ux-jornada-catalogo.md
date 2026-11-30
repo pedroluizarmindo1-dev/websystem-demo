@@ -2,7 +2,7 @@
 id: AUX-20261130-ux-journey
 agente: AuxiliarCodeAgent
 data: 2026-11-30
-pr: (ver PR)
+pr: 66
 branch: agent/frontend-ux-journey
 base_sha: 8c64545
 final_sha: (ver PR)
