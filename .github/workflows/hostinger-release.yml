@@ -28,6 +28,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Six-agent preflight and route smoke tests
         run: node scripts/agents-orchestrator.mjs
+      - name: Client area translation UI regression (headless Chrome)
+        run: node scripts/qa-client-i18n-ui.mjs
       - name: Validate deploy script syntax and rollback rehearsal
         run: |
           bash -n scripts/deploy-hostinger.sh
