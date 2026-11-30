@@ -2,7 +2,7 @@
 id: AUX-20261129-wallet-statement
 agente: AuxiliarCodeAgent
 data: 2026-11-29
-pr: (ver PR)
+pr: 58
 branch: agent/frontend-wallet-statement
 base_sha: 6feb4a9
 final_sha: (ver PR)
