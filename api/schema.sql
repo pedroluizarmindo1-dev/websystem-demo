@@ -41,3 +41,13 @@ CREATE TABLE IF NOT EXISTS reseller_order_requests(
  PRIMARY KEY(reseller_key_id,request_key_hash)
 );
 CREATE INDEX IF NOT EXISTS idx_reseller_order_requests_order ON reseller_order_requests(order_id);
+
+-- Bind each DHRU order to its authenticated credential, including requests without a replay key.
+CREATE TABLE IF NOT EXISTS reseller_order_owners(
+ order_id INTEGER PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+ reseller_key_id INTEGER NOT NULL REFERENCES reseller_keys(id)
+);
+-- Legacy ownership can only be recovered from an unambiguous recorded request.
+INSERT OR IGNORE INTO reseller_order_owners(order_id,reseller_key_id)
+ SELECT order_id,MIN(reseller_key_id) FROM reseller_order_requests
+ GROUP BY order_id HAVING COUNT(DISTINCT reseller_key_id)=1;
