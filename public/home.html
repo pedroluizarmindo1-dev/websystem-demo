@@ -4,6 +4,7 @@
 .ut-home{--hp-bg:#070a08;--hp-surface:#0e1511;--hp-raised:#121c16;--hp-line:#1f2f26;--hp-line-strong:#2b4536;--hp-text:#eef7f2;--hp-muted:#9db3ae;--hp-accent:var(--ut-brand);--hp-accent-ink:#042010;--hp-radius:20px;margin:0;background:radial-gradient(ellipse 70% 40% at 80% -5%,#0f3a22 0%,transparent 60%),radial-gradient(ellipse 50% 30% at 0% 30%,#0b2717 0%,transparent 70%),var(--hp-bg);color:var(--hp-text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden;-webkit-font-smoothing:antialiased}
 .ut-home *,.ut-home *::before,.ut-home *::after{box-sizing:border-box}
 .ut-home a{text-decoration:none;color:inherit}
+.ut-home a.hp-btn-primary,.ut-home a.hp-skip{color:var(--hp-accent-ink)} /* keep dark ink on the accent (WCAG AA) */
 .ut-home img{max-width:100%}
 .hp-wrap{width:min(1200px,calc(100% - 40px));margin-inline:auto}
 .hp-skip{position:absolute;left:-999px;top:8px;z-index:100;background:var(--hp-accent);color:var(--hp-accent-ink);padding:10px 14px;border-radius:10px;font-weight:700}.hp-skip:focus{left:12px}
