@@ -42,7 +42,27 @@ try{
  const db=new DatabaseSync(join(temp,'data','websystem.sqlite'));db.exec('PRAGMA busy_timeout=5000');
  const ins=db.prepare('INSERT INTO services(name,category,brand,model,price_usd,eta,available) VALUES (?,?,?,?,?,?,1)');
  ins.run('QA iCloud Check','Apple · iCloud / FMI','Apple','iPhone',1,'1-5 min');ins.run('QA Unlock Code Samsung','Desbloqueio de rede','Samsung','Galaxy',5,'1-2 h');
- db.close();
+ const pricedId=Number(db.prepare("INSERT INTO services(name,category,source,external_id,price_usd) VALUES ('QA Pricing','QA','imeive','qa:pricing',10)").run().lastInsertRowid);
+ db.prepare("INSERT INTO exchange_rates(base,quote,rate,provider) VALUES ('USD','BRL',5,'QA')").run();
+ db.prepare("INSERT INTO supplier_service_fields(external_id,metadata_json) VALUES ('qa:pricing',?)")
+  .run(JSON.stringify({serviceType:'imeiservicelist'}));
+ const clientLogin=await fetch(base+'/api/client/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({email:EMAIL,password:PASSWORD})});
+ check(clientLogin.ok,'client session for catalog prices');
+ const cookie=clientLogin.headers.get('set-cookie').split(';')[0];
+ for(const [route,result] of [['catalog?q=QA%20Pricing&main=IMEI&category=QA',body=>body.services[0]],['services/'+pricedId,body=>body]]){
+  for(const headers of [{},{Cookie:cookie}]){
+   const publicResponse=await fetch(base+'/api/public/'+route,{headers});
+   check(publicResponse.ok,'public '+route);
+   const service=result(await publicResponse.json());
+   check(service&&!Object.keys(service).some(key=>/price|currency/i.test(key)),'public response excludes prices with or without a session');
+  }
+  const anonymousPrivate=await fetch(base+'/api/client/'+route);
+  check(anonymousPrivate.status===401,'private '+route+' requires login');
+  const privateResponse=await fetch(base+'/api/client/'+route,{headers:{Cookie:cookie}});
+  check(privateResponse.ok&&privateResponse.headers.get('cache-control')==='no-store','private price responses prohibit caching');
+  const price=result(await privateResponse.json());
+  check(price.currency==='BRL'&&price.price_brl>0&&!Object.hasOwn(price,'price_usd'),'client receives only the commercial BRL price');
+ }
  // Facets must follow the active search/type filters, not show unrelated global categories.
  const facetResponse=await fetch(base+'/api/public/catalog?q='+encodeURIComponent('QA iCloud'));
  check(facetResponse.ok,'filtered catalog API');
@@ -50,6 +70,20 @@ try{
  check(facets.total===1&&facets.categories.length===1&&facets.categories[0].category==='Apple · iCloud / FMI','catalog facets follow search');
 
  browser=await puppeteer.launch({executablePath:chrome,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--lang=pt-BR']});
+ const storefront=await browser.newPage();
+ try{
+  await storefront.setViewport({width:390,height:844,isMobile:true,hasTouch:true});
+  await storefront.goto(base+'/services');
+  await storefront.select('#catalog-main','IMEI');
+  await storefront.waitForFunction(()=>Array.from(document.querySelector('#catalog-category').options).map(option=>option.value).join(',')===',QA');
+  await storefront.select('#catalog-category','QA');
+  await storefront.waitForFunction(()=>document.querySelectorAll('#catalog-results article').length===1
+   &&document.querySelector('#catalog-results article').textContent.includes('QA Pricing'));
+  check(await storefront.$eval('#catalog-results',results=>!results.textContent.includes('R$')),'public storefront never renders a commercial price');
+ }finally{await storefront.close()}
+ db.prepare("DELETE FROM supplier_service_fields WHERE external_id='qa:pricing'").run();
+ db.prepare('DELETE FROM services WHERE id=?').run(pricedId);
+ db.close();
  for(const [name,width,height,mobile] of [['desktop',1440,900,false],['phone',390,844,true]]){
   const ctx=await browser.createBrowserContext();const page=await ctx.newPage();page.setDefaultTimeout(15000);
   await page.evaluateOnNewDocument(()=>{try{localStorage.setItem('ut_locale','pt-BR')}catch{}});
