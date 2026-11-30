@@ -47,8 +47,8 @@ try{
   while((n=w.nextNode())){const el=n.parentElement;if(!el||el.closest('script,style,textarea,[hidden],option:not([value])'))continue;const t=n.nodeValue.trim();if(ks.has(t))out.push(t)}
   for(const el of document.querySelectorAll('[placeholder],[aria-label],[title]'))for(const a of ['placeholder','aria-label','title']){const v=el.getAttribute(a)?.trim();if(v&&ks.has(v))out.push(a+'='+v)}
   return [...new Set(out)]},[...set]);
- for(const [locale,expect] of [['en',{hi:'Hi, Cliente QA',client:'Client #',summary:/^1 orders · \d+ drafts · \d+ tickets$/,search:'Search by number or model',wrong:'Wrong e-mail or password',cat:'Category: ',eta:'Estimated time: '}],
-                               ['es',{hi:'Hola, Cliente QA',client:'Cliente #',summary:/^1 pedidos · \d+ borradores · \d+ tickets$/,search:'Buscar por número o modelo',wrong:'Correo o contraseña incorrectos',cat:'Categoría: ',eta:'Plazo estimado: '}]]){
+ for(const [locale,expect] of [['en',{hi:'Hi, Cliente QA',client:'Client #',summary:/^1 order · 0 drafts · 0 tickets$/,search:'Search by number or model',wrong:'Wrong e-mail or password',cat:'Category: ',eta:'Estimated time: '}],
+                               ['es',{hi:'Hola, Cliente QA',client:'Cliente #',summary:/^1 pedido · 0 borradores · 0 tickets$/,search:'Buscar por número o modelo',wrong:'Correo o contraseña incorrectos',cat:'Categoría: ',eta:'Plazo estimado: '}]]){
   const ctx=await browser.createBrowserContext();const page=await ctx.newPage();page.setDefaultTimeout(15000);const problems=[];
   page.on('pageerror',e=>problems.push(e.message));
   await page.evaluateOnNewDocument(l=>{try{localStorage.setItem('ut_locale',l)}catch{}},locale);
@@ -115,6 +115,7 @@ try{
   await page.goto(base+'/client/',{waitUntil:'networkidle0'});await page.type('#login [name=email]',EMAIL);await page.type('#login [name=password]',PASSWORD);await page.click('#login button');
   await page.waitForFunction(()=>document.body.classList.contains('ca-signed-in'));await page.waitForNetworkIdle();
   const greet=await page.$eval('#greeting',e=>e.textContent);check(greet.startsWith('Olá, Cliente QA · Cliente #'),'pt-BR: greeting untouched "'+greet+'"');
+  const sumPt=await page.$eval('#accountSummary',e=>e.textContent.trim());check(sumPt==='1 pedido · 0 rascunhos · 0 chamados','pt-BR: singular and plural agree "'+sumPt+'"');
   await ctx.close()}
  console.log('CLIENT_I18N_PASS: en and es leave no known Portuguese strings (text and attributes) on login, dashboard, orders, catalog, order form, wallet, support and profile; composites and labels translated; pt-BR untouched; prototype names inert; [data-no-translate] respected for text, attributes and mutations');
 }finally{
