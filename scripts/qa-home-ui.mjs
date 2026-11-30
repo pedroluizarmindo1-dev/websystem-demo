@@ -10,12 +10,13 @@ import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
 import puppeteer from 'puppeteer-core';
+import {freePort} from './lib/free-port.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const chrome=[process.env.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium','/usr/bin/chromium-browser','/opt/google/chrome/chrome'].find(p=>p&&existsSync(p));
 if(!chrome){console.error('HOME_UI_BLOCKED: Chrome not found (set CHROME_PATH)');process.exit(2)}
 if(!existsSync(join(root,'dist','home.html'))){console.error('HOME_UI_BLOCKED: dist/ missing, run "npm run build" first');process.exit(2)}
-const temp=mkdtempSync(join(tmpdir(),'ws-home-ui-')),port=String(37500+Math.floor(Math.random()*400)),base='http://127.0.0.1:'+port;
+const temp=mkdtempSync(join(tmpdir(),'ws-home-ui-')),port=String(await freePort()),base='http://127.0.0.1:'+port;
 const check=(ok,msg)=>{if(!ok)throw Error('HOME_UI_FAIL: '+msg)};
 let child,browser;
 try{

@@ -6,6 +6,7 @@ import {resolve,join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {request} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
+import {freePort} from './lib/free-port.mjs';
 const root=resolve(import.meta.dirname,'..');
 const check=(ok,msg)=>{if(!ok)throw Error('SEO_FAIL: '+msg);console.log('ok -',msg)};
 const temp=mkdtempSync(join(tmpdir(),'ws-seo-'));let child;
@@ -13,7 +14,7 @@ const get=(port,path,host,method='GET')=>new Promise((ok,ko)=>{const r=request({
 try{
  cpSync(join(root,'api'),join(temp,'api'),{recursive:true});if(existsSync(join(root,'dist')))cpSync(join(root,'dist'),join(temp,'dist'),{recursive:true});
  mkdirSync(join(temp,'data'));symlinkSync(join(root,'node_modules'),join(temp,'node_modules'),'dir');
- const port=38700+Math.floor(Math.random()*150);
+ const port=await freePort();
  child=spawn(process.execPath,[join(temp,'api/server.mjs')],{cwd:temp,env:{...process.env,PORT:String(port),HOST:'127.0.0.1',APP_ORIGIN:'https://unlockertools.tech',DEMO_MODE:'false'},stdio:'ignore'});
  let ready=false;for(let i=0;i<60;i++){try{if((await get(port,'/api/health','unlockertools.tech')).status===200){ready=true;break}}catch{}await delay(150)}
  check(ready,'server started');

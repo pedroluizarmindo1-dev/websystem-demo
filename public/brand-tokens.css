@@ -1,0 +1,3 @@
+/* UNLOCKER Tools brand tokens. Colors come from the logo asset /unlocker-tools-mark.svg (gradient "emerald"):
+   #b6ffd1 · #19a85b · #51e992 · #0b7c3e. Primary accent = #51e992 (13.4:1 on black; use dark text on it). */
+:root{--ut-brand:#51e992;--ut-brand-rgb:81 233 146;--ut-brand-strong:#19a85b;--ut-brand-deep:#0b7c3e;--ut-brand-pale:#b6ffd1;--ut-on-brand:#04130a}

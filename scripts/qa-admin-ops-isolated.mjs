@@ -8,9 +8,10 @@ import {resolve,join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
+import {freePort} from './lib/free-port.mjs';
 
 const root=resolve(import.meta.dirname,'..'),temp=mkdtempSync(join(tmpdir(),'ws-adminops-'));
-const port=String(36000+Math.floor(Math.random()*900)),base='http://127.0.0.1:'+port,origin='https://unlockertools.tech';
+const port=String(await freePort()),base='http://127.0.0.1:'+port,origin='https://unlockertools.tech';
 const check=(ok,msg)=>{if(!ok)throw Error('ADMIN_OPS_FAIL: '+msg)};
 let child;
 try{
