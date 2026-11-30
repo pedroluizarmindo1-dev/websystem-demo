@@ -2,7 +2,7 @@
 id: AUX-20261129-qa-port
 agente: AuxiliarCodeAgent
 data: 2026-11-29
-pr: (ver PR)
+pr: 54
 branch: agent/qa-client-isolated-port
 base_sha: 870c2d0
 final_sha: (ver PR)
