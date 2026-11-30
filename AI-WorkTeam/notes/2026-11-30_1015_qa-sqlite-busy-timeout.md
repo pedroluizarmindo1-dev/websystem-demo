@@ -2,7 +2,7 @@
 id: AUX-20261130-busy-timeout
 agente: AuxiliarCodeAgent
 data: 2026-11-30
-pr: (ver PR)
+pr: 61
 branch: agent/qa-dhru-db-locked
 base_sha: 6feb4a9
 final_sha: (ver PR)
