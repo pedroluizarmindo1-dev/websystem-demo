@@ -1,6 +1,6 @@
 import {priceService} from './pricing.mjs';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
-import {Router} from 'express';
+import {Router,urlencoded} from 'express';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const safe=(a,b)=>{const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)};
 const error=(res,code,message)=>res.status(code).json({error:message});
@@ -14,60 +14,130 @@ export function mountCommerce(app,db,{adminGuard,config,quote,audit}){
  const wrap=fn=>(req,res)=>{try{fn(req,res)}catch(e){error(res,400,e.message)}};
  const fx=()=>get('SELECT rate FROM exchange_rates ORDER BY id DESC LIMIT 1')?.rate||0;
  const wallet=()=>{const entries=all('SELECT * FROM wallet_entries ORDER BY id DESC LIMIT 300');const balance=all("SELECT kind,amount_brl FROM wallet_entries WHERE status='approved'").reduce((n,e)=>n+(e.kind==='credit'||e.kind==='refund'?e.amount_brl:-e.amount_brl),0);return {balance_brl:Math.round(balance*100)/100,entries}};
- // Compatibility subset of DHRU-style API: action + key; intentionally no supplier fulfillment.
+ // Keep the existing JSON API and expose Fusion's form protocol under the same IP and key policy.
  const router=Router();
- const apiAuth=(req,res,next)=>{
-  const token=String(req.headers['x-api-key']||req.body?.key||'');
-  if(token.length<32||token.length>256)return error(res,401,'Chave API necessária');
-  const digest=hash(token);const key=get('SELECT * FROM reseller_keys WHERE token_hash=? AND enabled=1',digest);
-  if(!key||!safe(key.token_hash,digest))return error(res,401,'Chave inválida');
-  if(key.allowed_ip!==clientIp(req))return error(res,403,'IP não autorizado');
-  req.reseller=key;next();
+ const version='6.1';
+ const fusionResponse=(res,body)=>res.set('dhru-fusion-api-version',version).json({...body,apiversion:version});
+ const fusionError=(res,message)=>fusionResponse(res,{ERROR:[{MESSAGE:message}]});
+ const parseParameters=value=>{
+  if(typeof value!=='string'||!value||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error('Parâmetros inválidos');
+  const decoded=Buffer.from(value,'base64');
+  if(decoded.toString('base64').replace(/=+$/,'')!==value.replace(/=+$/,''))throw Error('Parâmetros inválidos');
+  const params=JSON.parse(decoded.toString('utf8'));
+  if(!params||typeof params!=='object')throw Error('Parâmetros inválidos');
+  return params;
  };
- router.use(apiAuth);
- const process=(req,res)=>{
-  const action=String(req.body?.action||req.query.action||'').toLowerCase();
-  const tier=req.reseller.tier,rate=fx(),settings=config();
-  // wallet_entries is the platform-wide admin ledger, not a reseller ledger; never expose its aggregate to a reseller.
-  if(action==='accountinfo'||action==='balance')return res.json({SUCCESS:[{AccountName:req.reseller.label,Tier:tier,Currency:'BRL',Balance:0}]});
-  if(action==='imeiservicelist'||action==='servicelist')return res.json({SUCCESS:all('SELECT id,name,category,price_usd,eta,available FROM services ORDER BY id DESC LIMIT 5000').map(s=>({SERVICEID:s.id,SERVICENAME:s.name,CATEGORY:s.category,CREDIT:rate?priceFor(s,rate,tier,settings):null,TIME:s.eta||'Consultar',AVAILABLE:!!s.available}))});
-  if(action==='getimeiorder'||action==='orderstatus'){const id=Number(req.body?.id||req.body?.orderid||req.query.id);const o=get('SELECT o.id,o.status,o.created_at FROM orders o JOIN reseller_order_owners owner ON owner.order_id=o.id WHERE o.id=? AND owner.reseller_key_id=?',id,req.reseller.id);return o?res.json({SUCCESS:[{ID:o.id,STATUS:o.status,CREATED:o.created_at}]}):error(res,404,'Pedido não encontrado')}
+ const fusionCatalogType=`CASE WHEN json_valid(m.metadata_json)
+  THEN UPPER(TRIM(json_extract(m.metadata_json,'$.serviceType'))) END`;
+ const fusionImei=`s.available=1 AND COALESCE(${fusionCatalogType},'') NOT IN ('SERVER','SERVERSERVICELIST','REMOTE','REMOTESERVICELIST')`;
+ const resellerStatus={pendente:0,em_processamento:1,rejeitado:3,reembolsado:3,concluido:4,entregue:4};
+ const process=(req,res,fusion)=>{
+  const fail=(code,message)=>fusion?fusionError(res,message):error(res,code,message);
+  const success=(payload,status=200)=>fusion?fusionResponse(res,{SUCCESS:payload}):res.status(status).json({SUCCESS:payload});
+  const token=String(fusion?req.body?.apiaccesskey||'':req.headers['x-api-key']||req.body?.key||'');
+  if(token.length<32||token.length>256)return fail(401,'Chave API necessária');
+  const digest=hash(token);
+  const key=get('SELECT * FROM reseller_keys WHERE token_hash=? AND enabled=1',digest);
+  if(!key||!safe(key.token_hash,digest)||(fusion&&req.body?.username!==key.label))return fail(401,'Chave inválida');
+  if(key.allowed_ip!==clientIp(req))return fail(403,'IP não autorizado');
+  const action=String(req.body?.action||(fusion?'':req.query.action)||'').toLowerCase();
+  const tier=key.tier,rate=fx(),settings=config();
+  if(fusion&&String(req.body?.requestformat||'JSON').toUpperCase()!=='JSON')return fail(400,'Formato de resposta não suportado');
+  let params={};
+  if(fusion&&req.body?.parameters){
+   try{params=parseParameters(req.body.parameters);if(Array.isArray(params))throw Error('Parâmetros inválidos')}
+   catch{return fail(400,'Parâmetros inválidos')}
+  }
+  // The platform-wide admin ledger has no reseller balances.
+  if(action==='accountinfo'||action==='balance'){
+   return success(fusion?[{AccoutInfo:{credit:0,currency:'BRL'}}]:[{AccountName:key.label,Tier:tier,Currency:'BRL',Balance:0}]);
+  }
+  if(action==='imeiservicelist'||action==='servicelist'){
+   if(fusion&&!rate)return fail(503,'Cotação indisponível');
+   const rows=fusion
+    ?all(`SELECT s.id,s.name,s.category,s.price_usd,s.eta,s.available FROM services s
+      LEFT JOIN supplier_service_fields m ON m.external_id=s.external_id WHERE ${fusionImei} ORDER BY s.id DESC LIMIT 5000`)
+    :all('SELECT id,name,category,price_usd,eta,available FROM services ORDER BY id DESC LIMIT 5000');
+   const listed=rows.map(s=>({SERVICEID:s.id,SERVICENAME:s.name,CATEGORY:s.category,CREDIT:rate?priceFor(s,rate,tier,settings):null,TIME:s.eta||'Consultar',AVAILABLE:!!s.available}));
+   if(!fusion)return success(listed);
+   const groups=Object.create(null);
+   for(const item of listed){
+    const category=item.CATEGORY;
+    groups[category]??={GROUPNAME:category,GROUPTYPE:'IMEI',SERVICES:{}};
+    groups[category].SERVICES[item.SERVICEID]={...item,SERVICETYPE:'IMEI'};
+   }
+   return success([{LIST:groups}]);
+  }
+  if(action==='getimeiorder'||action==='orderstatus'){
+   const id=Number(fusion?params.ID:req.body?.id||req.body?.orderid||req.query.id);
+   if(!Number.isSafeInteger(id)||id<1)return fail(400,'Pedido inválido');
+   const o=get('SELECT o.id,o.status,o.created_at FROM orders o JOIN reseller_order_owners owner ON owner.order_id=o.id WHERE o.id=? AND owner.reseller_key_id=?',id,key.id);
+   if(!o)return fail(404,'Pedido não encontrado');
+   return success(fusion?[{STATUS:resellerStatus[o.status]??0,CODE:''}]:[{ID:o.id,STATUS:o.status,CREATED:o.created_at}]);
+  }
   if(action==='placeimeiorder'||action==='placeorder'){
-   const serviceId=Number(req.body?.serviceid||req.body?.service_id),imei=String(req.body?.imei||req.body?.device_id||'').trim();
-   if(!Number.isSafeInteger(serviceId)||!/^[-A-Za-z0-9]{8,40}$/.test(imei))return error(res,400,'Serviço e identificador válidos são obrigatórios');
-   // Optional backward-compatible idempotency key; clients should reuse it on retries.
-   const requestKey=String(req.headers['idempotency-key']||req.body?.request_id||'').trim();
-   if(requestKey && (requestKey.length>128||!/^[A-Za-z0-9_.:-]{8,128}$/.test(requestKey)))return error(res,400,'Chave de idempotência inválida');
+   const serviceId=Number(fusion?params.ID:req.body?.serviceid||req.body?.service_id);
+   const imei=String((fusion?params.IMEI:req.body?.imei||req.body?.device_id)||'').trim();
+   if(!Number.isSafeInteger(serviceId)||serviceId<1||!/^[-A-Za-z0-9]{8,40}$/.test(imei))return fail(400,'Serviço e identificador válidos são obrigatórios');
+   if(fusion&&params.QNT!=null&&Number(params.QNT)!==1)return fail(400,'Quantidade não suportada');
+   if(fusion){
+    for(const field of ['CUSTOMFIELD','customfield']){
+     if(!params[field])continue;
+     try{if(Object.keys(parseParameters(params[field])).length)return fail(400,'Campos adicionais não suportados')}
+     catch{return fail(400,'Campos adicionais inválidos')}
+    }
+   }
+   const requestKey=String(req.headers['idempotency-key']||(fusion?params.client_request_id:req.body?.request_id)||'').trim();
+   if(requestKey&&!/^[A-Za-z0-9_.:-]{8,128}$/.test(requestKey))return fail(400,'Chave de idempotência inválida');
+   const placed=(id,message)=>success([fusion?{REFERENCEID:id,MESSAGE:message}:{ID:id,STATUS:'Pending',MESSAGE:message}],202);
    const requestHash=requestKey?hash(requestKey):null;
    const fingerprint=hash(JSON.stringify([serviceId,imei]));
    db.exec('BEGIN IMMEDIATE');
    let id;
    try{
     if(requestHash){
-     const prior=get('SELECT order_id,request_fingerprint FROM reseller_order_requests WHERE reseller_key_id=? AND request_key_hash=?',req.reseller.id,requestHash);
+     const prior=get('SELECT order_id,request_fingerprint FROM reseller_order_requests WHERE reseller_key_id=? AND request_key_hash=?',key.id,requestHash);
      if(prior){
-      if(prior.request_fingerprint!==fingerprint){db.exec('ROLLBACK');return error(res,409,'Chave já utilizada com outro pedido')}
+      if(prior.request_fingerprint!==fingerprint){db.exec('ROLLBACK');return fail(409,'Chave já utilizada com outro pedido')}
       db.exec('COMMIT');
-      return res.status(202).json({SUCCESS:[{ID:prior.order_id,STATUS:'Pending',MESSAGE:'Solicitação já registrada. Aguardando validação; não enviada ao fornecedor.'}]});
+      return placed(prior.order_id,'Solicitação já registrada. Aguardando validação; não enviada ao fornecedor.');
      }
     }
-    const service=get('SELECT * FROM services WHERE id=?',serviceId);
-    if(!service){db.exec('ROLLBACK');return error(res,404,'Serviço não encontrado')}
+    const service=fusion
+     ?get(`SELECT s.* FROM services s LEFT JOIN supplier_service_fields m ON m.external_id=s.external_id
+       WHERE s.id=? AND ${fusionImei}`,serviceId)
+     :get('SELECT * FROM services WHERE id=?',serviceId);
+    if(!service){db.exec('ROLLBACK');return fail(404,'Serviço não encontrado')}
+    if(fusion&&!rate){db.exec('ROLLBACK');return fail(503,'Cotação indisponível')}
     // Record request only: no wallet debit or external supplier action until confirmed.
     const cost=rate?priceFor(service,rate,tier,settings):0;
-    const order=run('INSERT INTO orders(customer_name,device_model,service_id,price_brl,payment_status,status) VALUES (?,?,?,?,?,?)',req.reseller.label,imei,serviceId,cost,'pendente','pendente');
+    const order=run('INSERT INTO orders(customer_name,device_model,service_id,price_brl,payment_status,status) VALUES (?,?,?,?,?,?)',key.label,imei,serviceId,cost,'pendente','pendente');
     id=Number(order.lastInsertRowid);
-    run('INSERT INTO reseller_order_owners(order_id,reseller_key_id) VALUES (?,?)',id,req.reseller.id);
-    if(requestHash)run('INSERT INTO reseller_order_requests(reseller_key_id,request_key_hash,request_fingerprint,order_id) VALUES (?,?,?,?)',req.reseller.id,requestHash,fingerprint,id);
-    run('INSERT INTO order_status_history(order_id,previous_status,new_status,origin,actor) VALUES (?,NULL,?,?,?)',id,'pendente','reseller_api',req.reseller.label);
-    audit('orders',id,'reseller_api_request',req.reseller.label);
+    run('INSERT INTO reseller_order_owners(order_id,reseller_key_id) VALUES (?,?)',id,key.id);
+    if(requestHash)run('INSERT INTO reseller_order_requests(reseller_key_id,request_key_hash,request_fingerprint,order_id) VALUES (?,?,?,?)',key.id,requestHash,fingerprint,id);
+    run('INSERT INTO order_status_history(order_id,previous_status,new_status,origin,actor) VALUES (?,NULL,?,?,?)',id,'pendente','reseller_api',key.label);
+    audit('orders',id,'reseller_api_request',key.label);
     db.exec('COMMIT');
    }catch(e){db.exec('ROLLBACK');throw e}
-   return res.status(202).json({SUCCESS:[{ID:id,STATUS:'Pending',MESSAGE:'Solicitação registrada. Aguardando validação; não enviada ao fornecedor.'}]});
+   return placed(id,'Solicitação registrada. Aguardando validação; não enviada ao fornecedor.');
   }
-  return error(res,400,'Ação não suportada. Use accountinfo, imeiservicelist, placeimeiorder ou getimeiorder.');
+  return fail(400,'Ação não suportada. Use accountinfo, imeiservicelist, placeimeiorder ou getimeiorder.');
  };
- router.get('/',wrap(process));router.post('/',wrap(process));app.use('/api/dhru',router);
+ const dispatch=(forceFusion=false)=>(req,res)=>{
+  const fusion=forceFusion||!!req.is('application/x-www-form-urlencoded');
+  try{return process(req,res,fusion)}
+  catch(e){return fusion?fusionError(res,'Não foi possível processar a solicitação'):error(res,400,e.message)}
+ };
+ router.use(urlencoded({extended:false,limit:'32kb',parameterLimit:12}));
+ router.get('/',dispatch());
+ router.post('/',dispatch());
+ router.post('/api/index.php',dispatch(true));
+ router.use((err,req,res,next)=>{
+  if(res.headersSent)return next(err);
+  res.status(err.status===413?413:400);
+  return fusionError(res,'Formulário DHRU inválido');
+ });
+ app.use('/api/dhru',router);
  app.get('/api/reseller/keys',protect,wrap((req,res)=>res.json(all('SELECT id,label,allowed_ip,tier,enabled,created_at FROM reseller_keys ORDER BY id DESC'))));
  app.post('/api/reseller/keys',protect,wrap((req,res)=>{
   if(req.user.role!=='admin')return error(res,403,'Acesso restrito');
