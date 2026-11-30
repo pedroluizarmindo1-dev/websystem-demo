@@ -11,6 +11,7 @@ import {resolve,join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {verifyMazzoSignature} from '../api/mazzopay.mjs';
+import {freePort} from './lib/free-port.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const KEY='mzk_test_isolated_fake_key_not_real',SECRET='whsec_isolated_fake_secret';
@@ -57,7 +58,7 @@ try{
  temp=mkdtempSync(join(tmpdir(),'ws-mazzo-'));
  cpSync(join(root,'api'),join(temp,'api'),{recursive:true});mkdirSync(join(temp,'data'));
  const withUi=existsSync(join(root,'dist','cliente.html'));if(withUi)cpSync(join(root,'dist'),join(temp,'dist'),{recursive:true});symlinkSync(join(root,'node_modules'),join(temp,'node_modules'),'dir');
- const port=String(38100+Math.floor(Math.random()*300)),base='http://127.0.0.1:'+port;
+ const port=String(await freePort()),base='http://127.0.0.1:'+port;
  const {authdb,hashPassword,issue}=await import('file://'+join(temp,'api/auth.mjs'));
  const h=hashPassword('isolated-mazzopay-admin-123');
  const admin=issue({id:Number(authdb.prepare('INSERT INTO users(username,password_salt,password_hash,role) VALUES (?,?,?,?)').run('mazzo-admin',h.salt,h.hash,'admin').lastInsertRowid)});
