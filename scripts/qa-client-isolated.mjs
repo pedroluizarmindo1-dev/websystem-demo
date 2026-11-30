@@ -6,6 +6,7 @@ import {resolve,join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomBytes,scryptSync} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
+import {freePort} from './lib/free-port.mjs';
 const root=resolve(import.meta.dirname,'..'),dir=mkdtempSync(join(tmpdir(),'ws-clients-'));
 let child;
 const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
@@ -17,11 +18,12 @@ try{
  db.exec((await import('node:fs')).readFileSync(join(dir,'api/schema.sql'),'utf8'));
  db.exec('PRAGMA busy_timeout=15000');
  // Client schema is created by server on startup; seed after startup.
- const port=String(36000+Math.floor(Math.random()*1000)),origin='https://unlockertools.tech',base='http://127.0.0.1:'+port;
+ const port=String(await freePort()),origin='https://unlockertools.tech',base='http://127.0.0.1:'+port;
  child=spawn(process.execPath,[join(dir,'api/server.mjs')],{cwd:dir,env:{...process.env,HOST:'127.0.0.1',PORT:port,APP_ORIGIN:origin,ADMIN_ALLOWED_IPS:'127.0.0.1',WALLET_REQUESTS_ENABLED:'false'},stdio:'pipe'});
+ let serverLog='';child.stdout.resume();child.stderr.on('data',d=>{serverLog=(serverLog+d).slice(-2000)});
  let ready=false;
- for(let i=0;i<45;i++){try{if((await fetch(base+'/api/health',{signal:AbortSignal.timeout(500)})).ok){ready=true;break}}catch{}await delay(250)}
- assert(ready,'API failed to start');
+ for(let i=0;i<120&&child.exitCode===null;i++){try{if((await fetch(base+'/api/health',{signal:AbortSignal.timeout(500)})).ok){ready=true;break}}catch{}await delay(250)}
+ assert(ready,'API failed to start'+(child.exitCode!==null?' (server exited with code '+child.exitCode+')':' within the wait window')+(serverLog?': '+serverLog.trim().split('\n').slice(-5).join(' | '):''));
  const users=[];
  for(const i of [1,2]){
   const salt=randomBytes(24).toString('hex'),password='client-password-test-'+i+'-long',hash=scryptSync(password,salt,64).toString('hex');
