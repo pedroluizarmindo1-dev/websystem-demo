@@ -30,6 +30,7 @@ try{
  // Seed before the first boot, so boot-time normalization runs on it.
  const db=new DatabaseSync(join(temp,'data','websystem.sqlite'));db.exec('PRAGMA busy_timeout=15000');
  db.exec(readFileSync(join(temp,'api','schema.sql'),'utf8'));
+ db.exec('CREATE TABLE IF NOT EXISTS supplier_service_fields(external_id TEXT PRIMARY KEY,metadata_json TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)'); // same DDL as api/imeive.mjs
  const ins=db.prepare('INSERT INTO services(external_id,source,name,category,price_usd,eta,available) VALUES (?,?,?,?,?,?,?)');
  ins.run('imeive:7001','imeive','QA Activation Check','General Check',2,'1-5 min',1);
  ins.run('imeive:7002','imeive','QA Full GSX Report','Apple Check',3,'1-2 h',1);
