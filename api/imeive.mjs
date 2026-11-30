@@ -27,7 +27,7 @@ export function normalizeCatalog(results,categoryType){
    for(const [key,s] of Object.entries(group?.SERVICES||{})){
     const id=String(s.SERVICEID??key),name=String(s.SERVICENAME||'').trim(),price=Number(s.CREDIT);
     if(!id||!name||!Number.isFinite(price)||price<0)continue;
-    rows.push({external_id:'imeive:'+id,source:'imeive',name,category:String(group.GROUPNAME||groupKey||categoryType).slice(0,180),brand:'',model:'',price_usd:price,eta:String(s.TIME||'').slice(0,100),available:1,metadata:JSON.stringify({serviceType:s.SERVICETYPE||categoryType,requires:Object.fromEntries(Object.entries(s).filter(([k])=>k.startsWith('Requires.')&&k!=='Requires.Custom')),form_fields:Array.isArray(s.form_fields)?s.form_fields:[],qnt:s.QNT||0}).slice(0,8000)});
+    rows.push({external_id:'imeive:'+id,source:'imeive',name,category:String(group.GROUPNAME||groupKey||categoryType).replace(/ı/g,'i').replace(/\s+/g,' ').trim().slice(0,180),brand:'',model:'',price_usd:price,eta:String(s.TIME||'').slice(0,100),available:1,metadata:JSON.stringify({serviceType:s.SERVICETYPE||categoryType,requires:Object.fromEntries(Object.entries(s).filter(([k])=>k.startsWith('Requires.')&&k!=='Requires.Custom')),form_fields:Array.isArray(s.form_fields)?s.form_fields:[],qnt:s.QNT||0}).slice(0,8000)});
    }
   }
  }
