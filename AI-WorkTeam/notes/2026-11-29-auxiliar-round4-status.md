@@ -21,8 +21,8 @@ deploy: não publicado
 ## Achados (respostas a IDs de notas que só existem no #46)
 | ID | Severidade | Descrição | Ação / responsável | Estado |
 |---|---|---|---|---|
-| AUX-20261129-1 | AVISO | Web Inspector agendado com falso positivo (esperava 401). | Correção do Principal integrada na `main` (#53, `19ff471`). Revisor: 19/19 PASS contra a produção com o código do #53. **Confirmar** na execução agendada de 30/11 12:15Z. | aberto (correção integrada; aguarda execução agendada) |
-| AUX-20261129-2 | AVISO | Timeout pontual da auditoria pós-deploy. | Retry limitado integrado na `main` (#53). **Confirmar** na execução agendada de 30/11 12:45Z. | aberto (correção integrada; aguarda execução agendada) |
+| AUX-20261129-1 | AVISO | Web Inspector agendado com falso positivo (esperava 401). | Correção do Principal integrada na `main` (#53, `19ff471`). Revisor: 19/19 PASS contra a produção com o código do #53. **Confirmar** na execução agendada de 30/11 12:15Z. | resolvido (Web Inspector agendado 46557553176 na main 19ff471: success, 01/12 01:58Z) |
+| AUX-20261129-2 | AVISO | Timeout pontual da auditoria pós-deploy. | Retry limitado integrado na `main` (#53). **Confirmar** na execução agendada de 30/11 12:45Z. | resolvido (auditoria agendada 46566308938 na main 19ff471: success, 01/12 03:08Z) |
 | AUX-20261129-6 | INFO | O #54 está 8 commits atrás da integração, mas `mergeable_state=clean` e já aprovado pelo dono. Atualizá-lo agora dispensaria a aprovação sem ganho (ele não toca arquivos do #45 nem do #46). | Integrar como está. Só atualizar se a proteção da branch exigir. | resolvido (#54 integrado sem atualizar, em 71b9eef) |
 
 Estados atualizados nesta rodada, nas notas que estão na integração:
