@@ -56,17 +56,20 @@ async function runCheckout(btn,d,x){if(btn.disabled)return;btn.disabled=true;con
  try{const r=await api('/checkout/drafts/'+d.id,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify({expected_amount_cents:x.price_cents})});msg(tr('Pedido')+' #'+r.order_id+' '+tr('criado e pago com saldo.'));await refresh();selectPanel('orders');window.scrollTo({top:0})}
  catch(e){msg(e.message);btn.disabled=false;loadDrafts()}}
 let selectedCatalogService=null;
-const requestedServiceId=new URLSearchParams(location.search).get('service');
+// The service chosen in the public catalog survives sign-up, the e-mail verification link (new tab) and login
+// (localStorage, 2 h). It is only a preselection: price and order rules are still enforced by the server.
+const PENDING_SERVICE='ut_pending_service';
+const requestedServiceId=(()=>{const q=new URLSearchParams(location.search).get('service');try{if(q&&/^\d{1,10}$/.test(q)){localStorage.setItem(PENDING_SERVICE,JSON.stringify({id:q,at:Date.now()}));return q}const p=JSON.parse(localStorage.getItem(PENDING_SERVICE)||'null');if(p&&/^\d{1,10}$/.test(String(p.id))&&Date.now()-Number(p.at)<7200000)return String(p.id);localStorage.removeItem(PENDING_SERVICE)}catch{}return q})();
 let requestedServiceHandled=false;
 async function openRequestedService(){
  if(requestedServiceHandled||!requestedServiceId)return;
- requestedServiceHandled=true;
+ requestedServiceHandled=true;try{localStorage.removeItem(PENDING_SERVICE)}catch{}
  if(!/^\d{1,10}$/.test(requestedServiceId)){msg('Serviço selecionado inválido.');return}
  try{
   const response=await fetch('/api/client/services/'+requestedServiceId,{credentials:'same-origin'});
   if(!response.ok)throw Error('Serviço indisponível no catálogo.');
   const service=await response.json();
-  if(service.availability!=='confirmed'||service.catalog_source!=='imeive')throw Error('Este serviço exige confirmação de disponibilidade antes do pedido.');
+  if(service.availability!=='confirmed'||service.catalog_source!=='imeive'){selectPanel('support');const subject=$('ticket')?.querySelector('[name=subject]');if(subject){subject.value=('Disponibilidade: '+service.name).slice(0,120);subject.focus()}msg('Este serviço é confirmado pela equipe. Envie o chamado para consultar disponibilidade.');history.replaceState(null,'',location.pathname);return}
   openOrder(service);
   history.replaceState(null,'',location.pathname);
  }catch(error){msg(error.message);selectPanel('place')}
@@ -86,7 +89,7 @@ orderForm.addEventListener('submit',e=>{e.preventDefault();if(!selectedCatalogSe
 $('editDraft').addEventListener('click',()=>{$('orderReview').hidden=true;orderForm.hidden=false});
 $('saveDraft').addEventListener('click',async()=>{const button=$('saveDraft');if(button.disabled)return;button.disabled=true;msg('Salvando rascunho…');try{const d=orderPayload();await api('/order-drafts',{method:'POST',body:JSON.stringify(d)});msg('Rascunho salvo! Nenhuma cobrança ou envio ao fornecedor foi realizado.');selectedCatalogService=null;orderForm.reset();$('orderReview').hidden=true;orderForm.hidden=false;await loadDrafts();selectPanel('place')}catch(err){msg(err.message)}finally{button.disabled=false}});
 $('login').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;msg('Verificando acesso…');const d=Object.fromEntries(new FormData(e.target));try{await api('/login',{method:'POST',body:JSON.stringify(d)});e.target.reset();msg('Login realizado com sucesso.');await refresh()}catch(err){msg(err.message==='Credenciais inválidas'?'E-mail ou senha incorretos, ou conta ainda não confirmada. Confira o e-mail de ativação.':err.message)}finally{button.disabled=false}});
-$('logout').addEventListener('click',async()=>{try{await api('/logout',{method:'POST'})}catch{}$('dashboard').hidden=true;$('loginBox').hidden=false;document.body.classList.remove('ca-signed-in');msg('Sessão encerrada.')});
+$('logout').addEventListener('click',async()=>{try{await api('/logout',{method:'POST'})}catch{}try{localStorage.removeItem(PENDING_SERVICE)}catch{}$('dashboard').hidden=true;$('loginBox').hidden=false;document.body.classList.remove('ca-signed-in');msg('Sessão encerrada.')});
 $('ticket').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));try{await api('/tickets',{method:'POST',body:JSON.stringify(d)});e.target.reset();msg('Chamado criado.');await refresh()}catch(err){msg(err.message)}});
 if(view==='resend'){$('loginBox').hidden=true;$('accountBox').hidden=false;$('accountTitle').textContent='Reenviar confirmação';$('accountForm').hidden=true;showResend(sessionStorage.getItem('ut_pending_email')||'');$('resendLink').hidden=true;}
 if(!flows[view]&&view!=='resend')refresh().catch(()=>{});

@@ -168,7 +168,9 @@ const catalogList=(includePrices)=>(req,res)=>{
  const category=String(req.query.category||'').trim().slice(0,180);
  const limit=Math.min(60,Math.max(1,Number.parseInt(req.query.limit,10)||24));
  const offset=Math.min(10000,Math.max(0,Number.parseInt(req.query.offset,10)||0));
- const where=["(available=1 OR source='telegram-announcement')"];const params=[];
+ const where=["(available=1 OR source='telegram-announcement')",
+  // the same service announced on Telegram and offered by the supplier is listed once (the orderable supplier entry)
+  "NOT (source='telegram-announcement' AND EXISTS (SELECT 1 FROM services d WHERE d.source='imeive' AND d.available=1 AND LOWER(TRIM(d.name))=LOWER(TRIM(services.name))))"];const params=[];
  if(query){where.push('(name LIKE ? OR category LIKE ? OR brand LIKE ? OR model LIKE ?)');params.push(...Array(4).fill('%'+query+'%'))}
  const main=String(req.query.main||'').trim().toUpperCase();
  if(['IMEI','SERVER','REMOTE','OTHER'].includes(main)){

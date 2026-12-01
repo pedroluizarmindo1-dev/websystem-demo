@@ -51,3 +51,5 @@ CREATE TABLE IF NOT EXISTS reseller_order_owners(
 INSERT OR IGNORE INTO reseller_order_owners(order_id,reseller_key_id)
  SELECT order_id,MIN(reseller_key_id) FROM reseller_order_requests
  GROUP BY order_id HAVING COUNT(DISTINCT reseller_key_id)=1;
+-- Supplier group names: Turkish dotless i made "Infınıx" a separate category from "Infinix" (normalized on import too).
+UPDATE services SET category=REPLACE(category,'ı','i') WHERE source='imeive' AND category LIKE '%ı%';
