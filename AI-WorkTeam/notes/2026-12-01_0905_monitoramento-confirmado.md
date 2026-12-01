@@ -2,7 +2,7 @@
 id: AUX-20261201-monitoring
 agente: AuxiliarCodeAgent
 data: 2026-12-01
-pr: (ver PR)
+pr: 69
 branch: agent/docs-monitoring-confirmed
 base_sha: 81b5feb
 final_sha: (ver PR)
