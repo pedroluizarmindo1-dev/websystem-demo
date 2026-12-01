@@ -19,8 +19,12 @@ Todas as ações ficam em `supplier_submission_events` e em `audit_logs`.
 
 ## Formato DHRU usado
 `POST username, apiaccesskey, requestformat=JSON, action, parameters=base64(JSON)`.
-- `placeimeiorder`: `{ID, IMEI, CUSTOMFIELD/customfield = base64(JSON dos demais campos), QNT=1 se o serviço for por quantidade}` → `SUCCESS[0].REFERENCEID`.
-- `getimeiorder`: `{ID: REFERENCEID}` → `STATUS` 0 novo, 1 em processamento, 3 rejeitado, 4 concluído; `CODE` = resultado.
+- Pedidos IMEI usam `placeimeiorder` e `getimeiorder`. Pedidos de servidor usam `placeserverorder` e `getserverorder`. Pedidos enviados por versões anteriores continuam sendo consultados por `getimeiorder`.
+- A aprovação transmite o ID completo do serviço, `QNT=1`, os campos aplicáveis e um `client_request_id` persistido por pedido. Uma nova aprovação do mesmo pedido reutiliza esse identificador.
+- A consulta transmite o `REFERENCEID` completo no campo `ID`. Os estados do fornecedor são 0 (novo), 1 (em processamento), 3 (rejeitado) e 4 (concluído). O resultado é entregue em `CODE`.
+- Serviços remotos permanecem fora do fluxo de envio supervisionado. O identificador de idempotência não substitui a conferência manual quando o envio fica incerto.
+
+Referência do fornecedor: [IMEIve API](https://imeiveserver.com/api-docs).
 O endpoint de produção é fixo (`https://imeiveserver.com/api/index.php`); um simulador local só é aceito com `NODE_ENV=test`.
 
 ## Ativação

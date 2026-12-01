@@ -24,14 +24,16 @@ const dhru=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('
  const f=new URLSearchParams(raw);const send=o=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
  if(f.get('username')!==USER||f.get('apiaccesskey')!==KEY){sim.authFailures++;return send({ERROR:[{MESSAGE:'Authentication Failed'}]})}
  let p={};try{p=JSON.parse(Buffer.from(f.get('parameters')||'','base64').toString('utf8'))}catch{}
- if(f.get('action')==='placeimeiorder'){
-  const mode=sim.mode.get(p.IMEI)||'ok';sim.placements.push({...p,mode});
+ const action=f.get('action');
+ if(['placeimeiorder','placeserverorder'].includes(action)){
+  const mode=sim.mode.get(p.IMEI)||'ok';sim.placements.push({...p,mode,action});
+  if(p.QNT!==1||!/^ut-[a-f0-9-]{36}$/.test(p.client_request_id))return send({ERROR:[{MESSAGE:'Missing quantity or stable request ID'}]});
   if(mode==='error')return send({ERROR:[{MESSAGE:'Invalid IMEI for this service'}]});
   if(mode==='drop')return req.socket.destroy();
   if(mode==='html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<html>maintenance</html>')}
-  const ref=String(++sim.next);sim.status.set(ref,{STATUS:1});return send({SUCCESS:[{MESSAGE:'Order received',REFERENCEID:ref}]});
+  const ref=action==='placeserverorder'?'reference-'+('a'.repeat(70)):String(++sim.next);sim.status.set(ref,{STATUS:1});return send({SUCCESS:[{MESSAGE:'Order received',REFERENCEID:ref}]});
  }
- if(f.get('action')==='getimeiorder'){const s=sim.status.get(String(p.ID));return s?send({SUCCESS:[{STATUS:s.STATUS,CODE:s.CODE??''}]}):send({ERROR:[{MESSAGE:'Order not found'}]})}
+ if(['getimeiorder','getserverorder'].includes(action)){const id=String(p.ID);const s=action===(id.startsWith('reference-')?'getserverorder':'getimeiorder')&&sim.status.get(id);return s?send({SUCCESS:[{STATUS:s.STATUS,CODE:s.CODE??''}]}):send({ERROR:[{MESSAGE:'Order not found'}]})}
  send({ERROR:[{MESSAGE:'Invalid Action'}]});
 })});
 
@@ -96,8 +98,10 @@ try{
  const sB=await submit(oB);
  check(sB.status===422&&sB.data.submission.status==='falhou'&&/Invalid IMEI/.test(sB.data.submission.error)&&orderStatus(oB).status==='pendente','supplier refusal recorded as falhou; order stays pending');
  sim.mode.delete(imei(2));
+ const refusedRequest=sim.placements.at(-1).client_request_id;
  const sB2=await submit(oB);
  check(sB2.status===200&&sB2.data.submission.status==='enviado'&&sB2.data.submission.attempts===2,'refused order approved again and accepted');
+ check(sim.placements.at(-1).client_request_id===refusedRequest,'new approval retains the provider idempotency ID');
 
  // uncertain outcomes: never retried automatically
  const sC=await submit(oC);
@@ -131,6 +135,16 @@ try{
  sim.status.set(refA,{STATUS:4,CODE:'UNLOCK-CODE-123 <b>ok</b>'});
  const fA=await req('POST','/api/admin/supplier/orders/'+oA+'/refresh',{cookie:adminCookie});
  check(fA.data.submission.status==='concluido'&&orderStatus(oA).status==='concluido','STATUS 4 completes the submission and the order');
+ db.prepare("UPDATE supplier_service_fields SET metadata_json=? WHERE external_id='imeive:4321'").run(JSON.stringify({serviceType:'serverservicelist',form_fields:[]}));
+ const oServer=paidOrder(A,imei(8),{USERNAME:'qa-user'});
+ const sServer=await submit(oServer);
+ const pServer=sim.placements.at(-1);
+ const serverRef='reference-'+('a'.repeat(70));
+ check(sServer.data.submission.reference_id===serverRef&&pServer.action==='placeserverorder'&&!Object.hasOwn(pServer,'IMEI'),'server placement uses its action and preserves the entire REFERENCEID');
+ sim.status.set(serverRef,{STATUS:4,CODE:'QA-RESULT'});
+ const serverResult=await req('POST','/api/admin/supplier/orders/'+oServer+'/refresh',{cookie:adminCookie});
+ check(serverResult.data.submission.status==='concluido','server status uses getserverorder with the full reference');
+ db.prepare("UPDATE supplier_service_fields SET metadata_json=? WHERE external_id='imeive:4321'").run(JSON.stringify({serviceType:'IMEI',form_fields:[]}));
  const resA=await req('GET','/api/client/checkout/orders/'+oA+'/result',{cookie:A.cookie});
  check(resA.status===200&&resA.data.result==='UNLOCK-CODE-123 <b>ok</b>','client receives the supplier result for their order');
  check((await req('GET','/api/client/checkout/orders/'+oA+'/result',{cookie:B.cookie})).status===404,'other clients cannot read the result');
