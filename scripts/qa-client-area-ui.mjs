@@ -97,6 +97,17 @@ try{
   // signed out
   await page.goto(base+'/client/',{waitUntil:'domcontentloaded'});
   await page.waitForSelector('#loginBox:not([hidden]) #login');
+  for(const view of ['register','forgot']){
+   const selector=`#loginBox .ca-links a[href="?view=${view}"]`;
+   const target=await page.$eval(selector,e=>{const r=e.getBoundingClientRect();return [r.width,r.height]});
+   check(target[0]>=24&&target[1]>=44,`${name}: ${view} touch target`);
+   await page.click(selector);
+   await page.waitForSelector('#accountBox:not([hidden]) .ca-foot a',{visible:true});
+   const back=await page.$eval('#accountBox .ca-foot a',e=>{const r=e.getBoundingClientRect();return [r.width,r.height]});
+   check(back[0]>=24&&back[1]>=44,`${name}: back to login touch target`);
+   await page.click('#accountBox .ca-foot a');
+   await page.waitForSelector('#loginBox:not([hidden]) #login',{visible:true});
+  }
   check(await page.$eval('#dashboard',d=>getComputedStyle(d).display==='none'),name+': dashboard hidden while signed out');
   await noOverflow('login');await page.screenshot({path:join(shots,name+'-login.png'),fullPage:true});
   await page.type('#login [name=email]',EMAIL);await page.type('#login [name=password]',PASSWORD);await page.click('#login button');
