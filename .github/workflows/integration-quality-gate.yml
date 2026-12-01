@@ -48,6 +48,8 @@ jobs:
         run: node scripts/qa-client-area-ui.mjs
       - name: Client area translation en/es (headless Chrome)
         run: node scripts/qa-client-i18n-ui.mjs
+      - name: Client journey home to confirmation (headless Chrome)
+        run: node scripts/qa-client-journey-ui.mjs
       - name: Public layout audit (headless Chrome)
         run: node scripts/qa-layout-audit.mjs
       - name: PIX top-ups (MazzoPay simulator, no real money)
