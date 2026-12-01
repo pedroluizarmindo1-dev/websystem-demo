@@ -27,7 +27,7 @@ const allowedAdminIPs=()=>String(process.env.ADMIN_ALLOWED_IPS||'').split(',').m
 const adminIpGate=(req,res,next)=>{const allowed=allowedAdminIPs();if(!allowed.length)return res.status(503).send('Painel administrativo não configurado');if(!allowed.includes(req.ip))return res.status(404).send('Não encontrado');next()};
 // Bounded in-memory rate limit (also enforce at reverse proxy for multi-worker deployments).
 const buckets=new Map();let bucketChecks=0;
-function rateLimit({max,windowMs,keyPrefix}){return(req,res,next)=>{const now=Date.now();if(++bucketChecks%500===0){for(const [k,v] of buckets)if(v.until<=now)buckets.delete(k)}const key=keyPrefix+':'+req.ip;let b=buckets.get(key);if(!b||b.until<=now){b={n:0,until:now+windowMs};buckets.set(key,b)}if(++b.n>max){res.setHeader('Retry-After',String(Math.max(1,Math.ceil((b.until-now)/1000))));return res.status(429).json({error:'Muitas solicitações; tente novamente mais tarde'})}next()}}
+function rateLimit({max,windowMs,keyPrefix,keyOf}){return(req,res,next)=>{const now=Date.now();if(++bucketChecks%500===0){for(const [k,v] of buckets)if(v.until<=now)buckets.delete(k)}const key=keyPrefix+':'+((keyOf&&keyOf(req))||req.ip);let b=buckets.get(key);if(!b||b.until<=now){b={n:0,until:now+windowMs};buckets.set(key,b)}if(++b.n>max){res.setHeader('Retry-After',String(Math.max(1,Math.ceil((b.until-now)/1000))));return res.status(429).json({error:'Muitas solicitações; tente novamente mais tarde'})}next()}}
 const canonicalHost=(()=>{try{return new URL(process.env.APP_ORIGIN||'').hostname}catch{return ''}})();
 app.use((req,res,next)=>{if(canonicalHost&&!canonicalHost.startsWith('www.')&&req.hostname==='www.'+canonicalHost&&['GET','HEAD'].includes(req.method))return res.redirect(301,process.env.APP_ORIGIN.replace(/\/$/,'')+req.originalUrl);next()});
 app.use('/api',rateLimit({max:240,windowMs:60000,keyPrefix:'api'}));
@@ -190,8 +190,9 @@ const catalogList=(includePrices)=>(req,res)=>{
 };
 app.get('/api/public/services/:id',rateLimit({max:90,windowMs:60000,keyPrefix:'public-service-detail'}),serviceDetail(false));
 app.get('/api/public/catalog',rateLimit({max:90,windowMs:60000,keyPrefix:'public-catalog'}),catalogList(false));
-app.get('/api/client/services/:id',walletApi.client,serviceDetail(true));
-app.get('/api/client/catalog',walletApi.client,catalogList(true));
+const clientCatalogLimit=rateLimit({max:120,windowMs:60000,keyPrefix:'client-catalog',keyOf:req=>req.walletClient?.id?'c'+req.walletClient.id:''});
+app.get('/api/client/services/:id',walletApi.client,clientCatalogLimit,serviceDetail(true));
+app.get('/api/client/catalog',walletApi.client,clientCatalogLimit,catalogList(true));
 // All application data requires login, including catalog and prices.
 // Legacy management endpoints are admin-only until finer-grained RBAC is implemented.
 app.use('/api',integrationAdmin);
