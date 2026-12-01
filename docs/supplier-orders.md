@@ -24,7 +24,11 @@ Todas as ações ficam em `supplier_submission_events` e em `audit_logs`.
 - A consulta transmite o `REFERENCEID` completo no campo `ID`. Os estados do fornecedor são 0 (novo), 1 (em processamento), 3 (rejeitado) e 4 (concluído). O resultado é entregue em `CODE`.
 - Serviços remotos permanecem fora do fluxo de envio supervisionado. O identificador de idempotência não substitui a conferência manual quando o envio fica incerto.
 
-Referência do fornecedor: [IMEIve API](https://imeiveserver.com/api-docs).
+Os campos listados em `Requires.Custom` são importados pelo identificador técnico do fornecedor. A Área do Cliente valida os campos obrigatórios e as opções antes de criar um rascunho. Depois de publicar a alteração, a sincronização regular do catálogo atualiza serviços que ainda têm metadados antigos.
+
+Uma recusa documentada permite nova aprovação com o mesmo `client_request_id`. Se o fornecedor repetir a recusa após a correção dos dados, confira o pedido no painel ou com o suporte do fornecedor. A confirmação de como o IMEIve guarda recusas depende de validação autorizada com o fornecedor.
+
+[IMEIve API](https://imeiveserver.com/api-docs).
 O endpoint de produção é fixo (`https://imeiveserver.com/api/index.php`); um simulador local só é aceito com `NODE_ENV=test`.
 
 ## Ativação

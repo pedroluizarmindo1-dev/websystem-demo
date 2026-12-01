@@ -1,4 +1,5 @@
 import {parseCookies} from './cookies.mjs';
+import {normalizeSupplierFields} from './supplier-fields.mjs';
 import {hostingerMailReady,sendHostingerMail,getHostingerMailbox} from './hostinger-mail.mjs';
 import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
 import {Router} from 'express';
@@ -166,7 +167,21 @@ export function mountClientArea(app,db,{adminGuard}){
  if(!all('PRAGMA table_info(client_order_drafts)').some(c=>c.name==='service_id'))db.exec('ALTER TABLE client_order_drafts ADD COLUMN service_id INTEGER');
  db.exec('CREATE TABLE IF NOT EXISTS supplier_service_fields(external_id TEXT PRIMARY KEY,metadata_json TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
  const appleSerialEligible=name=>/\b(?:ipad|macbook|imac|mac mini|mac studio|apple watch)\b/i.test(name)&&!/\b(?:iphone|cellular only|imei only)\b/i.test(name);
- const safeFields=(service)=>{let meta={};try{meta=JSON.parse(service.metadata_json||'{}')}catch{}const raw=Array.isArray(meta.form_fields)?meta.form_fields:[];return {service_id:service.id,name:service.name,type:meta.serviceType||'UNKNOWN',primary_identifier:String(meta.serviceType||'').toUpperCase()==='IMEI'?'imei':null,serial_option:String(meta.serviceType||'').toUpperCase()==='IMEI'&&appleSerialEligible(service.name),quantity:{enabled:Number(meta.qnt||0)>0},requirements_review:!raw.length&&String(meta.serviceType||'').toUpperCase()!=='IMEI',requirements_source:'supplier_metadata',fields:raw.slice(0,24).map(f=>({name:String(f.fieldname||f.name||'').slice(0,80),type:f.fieldtype==='dropdown'?'select':'text',required:Boolean(Number(f.required)),options:Array.isArray(f.fieldoptions)?f.fieldoptions.slice(0,80).map(x=>String(x).slice(0,120)):String(f.fieldoptions||'').split(/\r?\n|[|;]/).map(x=>x.trim()).filter(Boolean).slice(0,80)})).filter(f=>f.name)} };
+ const safeFields=service=>{
+  let meta={};
+  try{meta=JSON.parse(service.metadata_json||'{}')||{}}catch{}
+  const {fields,review}=normalizeSupplierFields(meta.form_fields,meta['Requires.Custom']);
+  const imei=['IMEI','IMEISERVICELIST'].includes(String(meta.serviceType||'').trim().toUpperCase());
+  const spec=fields.filter(field=>!imei||field.fieldname!=='IMEI');
+  return {
+   service_id:service.id,name:service.name,type:meta.serviceType||'UNKNOWN',
+   primary_identifier:imei?'imei':null,serial_option:imei&&appleSerialEligible(service.name),
+   quantity:{enabled:Number(meta.qnt||0)>0},
+   requirements_review:meta.requirements_review===true||review||(!spec.length&&!imei),
+   requirements_source:'supplier_metadata',
+   fields:spec.map(field=>({name:field.fieldname,type:field.fieldtype==='dropdown'?'select':'text',required:field.required,options:field.fieldoptions}))
+  };
+ };
  router.get('/service-fields/:id',requireClient,(req,res)=>{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return fail(res,400,'Serviço inválido');const s=q('SELECT s.id,s.name,m.metadata_json FROM services s LEFT JOIN supplier_service_fields m ON m.external_id=s.external_id WHERE s.id=? AND s.source=? AND s.available=1',id,'imeive');if(!s||!s.metadata_json)return fail(res,404,'Requisitos indisponíveis');res.json(safeFields(s))});
  router.get('/order-drafts',requireClient,(req,res)=>res.json(all('SELECT id,service_name,device_model,identifier,status,created_at FROM client_order_drafts WHERE client_id=? ORDER BY id DESC LIMIT 100',req.client.id)));
  router.post('/order-drafts',requireClient,limited('draft',12,3600000),(req,res)=>{
