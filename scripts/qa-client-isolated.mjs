@@ -7,6 +7,7 @@ import {spawn} from 'node:child_process';
 import {randomBytes,scryptSync} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {freePort} from './lib/free-port.mjs';
+import {normalizeCatalog} from '../api/imeive.mjs';
 const root=resolve(import.meta.dirname,'..'),dir=mkdtempSync(join(tmpdir(),'ws-clients-'));
 let child;
 const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
@@ -59,6 +60,50 @@ try{
  const ticketId=r.data.id;
  r=await request('/tickets',{cookie:b.cookie});assert(r.status===200&&r.data.length===0,'Cross-client ticket disclosure');
  r=await request('/tickets',{cookie:a.cookie});assert(r.status===200&&r.data.some(t=>t.id===ticketId),'Own ticket missing');
+ const supplierGroup={GROUPTYPE:'SERVER',SERVICES:{
+  'qa-license':{SERVICENAME:'QA Supplier License',CREDIT:1,'Requires.Custom':{
+   0:{fieldname:'LOGIN',fieldtype:'text',required:1},
+   1:{fieldname:'PLAN',fieldtype:'dropdown',fieldoptions:'New,Existing',required:'1'}
+  }},
+  'qa-legacy':{SERVICENAME:'QA Legacy License',CREDIT:1,form_fields:[{name:'ACCOUNT',fieldtype:'text',required:true}]},
+  'qa-large':{SERVICENAME:'QA Large Options',CREDIT:1,'Requires.Custom':[
+   {fieldname:'OPTION',fieldtype:'radio',required:1,fieldoptions:Array.from({length:75},(_,i)=>i+'-'+('x'.repeat(114)))}
+  ]},
+  'qa-mixed':{SERVICENAME:'QA Mixed Fields',CREDIT:1,
+   form_fields:[{fieldname:'PLAN',fieldtype:'dropdown',fieldoptions:['New','Existing'],required:true}],
+   'Requires.Custom':[{fieldname:'PLAN',fieldtype:'dropdown',fieldoptions:'New,Existing'},{fieldname:'LOGIN',fieldtype:'text',required:1}]
+  }
+ }};
+ const imported=normalizeCatalog([{LIST:{Licenses:supplierGroup}}],'imeiservicelist');
+ const [license,legacy,large,mixed]=imported;
+ assert(JSON.parse(large.metadata).form_fields[0]?.fieldoptions?.length===75,'Long supplier metadata must retain valid JSON and all options');
+ const mixedFields=JSON.parse(mixed.metadata).form_fields;
+ assert(mixedFields.length===2&&mixedFields.every(f=>f.required),'Combining both metadata formats must preserve mandatory fields');
+ const rows=new Map();
+ for(const service of [license,legacy]){
+  const id=db.prepare('INSERT INTO services(external_id,source,name,category,price_usd) VALUES (?,?,?,?,?)').run(service.external_id,service.source,service.name,service.category,service.price_usd).lastInsertRowid;
+  db.prepare('INSERT INTO supplier_service_fields(external_id,metadata_json) VALUES (?,?)').run(service.external_id,service.metadata);
+  rows.set(service.external_id,id);
+ }
+ const licenseId=rows.get(license.external_id);
+ const spec=await request('/service-fields/'+licenseId,{cookie:a.cookie});
+ assert(spec.status===200&&!spec.data.requirements_review&&spec.data.type==='SERVER','Import supplier group type and usable custom fields');
+ assert(spec.data.fields.some(f=>f.name==='LOGIN'&&f.required),'Official field name and required flag must survive import');
+ const plan=spec.data.fields.find(f=>f.name==='PLAN');
+ assert(plan?.type==='select'&&plan.required&&plan.options.join('|')==='New|Existing','Comma-separated choices must become independent options');
+ assert((await request('/service-fields/'+licenseId)).status===401,'Supplier fields require a session');
+ const legacySpec=await request('/service-fields/'+rows.get(legacy.external_id),{cookie:a.cookie});
+ assert(legacySpec.data.fields.some(f=>f.name==='ACCOUNT'&&f.required),'Existing form_fields must still work');
+ const create=api_fields=>request('/order-drafts',{cookie:a.cookie,method:'POST',body:{
+  service_id:licenseId,service_name:license.name,device_model:'QA License',identifier:'QA Client',kind:'api',api_fields
+ }});
+ assert((await create({PLAN:'New'})).status===400,'Draft must reject missing mandatory supplier field');
+ assert((await create({LOGIN:'qa-username',PLAN:'unknown'})).status===400,'Draft must reject an unlisted supplier option');
+ const draft=await create({LOGIN:'qa-username',PLAN:'Existing'});
+ assert(draft.status===201&&draft.data.charged===false&&draft.data.submitted_to_supplier===false,'Valid custom fields must create an unpaid draft only');
+ const stored=JSON.parse(db.prepare('SELECT details_json FROM client_order_drafts WHERE id=?').get(draft.data.id).details_json);
+ assert(stored.details.api_fields.LOGIN==='qa-username'&&stored.details.api_fields.PLAN==='Existing','Draft must retain the exact supplier field names and values');
+ console.log('SUPPLIER_CUSTOM_FIELDS_PASS: import, group type, large metadata, legacy form_fields, authenticated spec, validation and draft');
  r=await request('/logout',{cookie:a.cookie,method:'POST'});assert(r.status===200,'Logout failed');
  r=await request('/me',{cookie:a.cookie});assert(r.status===401,'Session not revoked on logout');
  console.log('CLIENT_ISOLATION_PASS: login, orders, status history, cross-account access, tickets, logout');
