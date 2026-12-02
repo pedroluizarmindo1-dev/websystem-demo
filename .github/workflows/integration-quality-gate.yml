@@ -56,6 +56,8 @@ jobs:
         run: node scripts/qa-mazzopay-isolated.mjs
       - name: Pay order drafts with the wallet (fictitious data)
         run: node scripts/qa-checkout-isolated.mjs
+      - name: Per-client rate limit on the priced catalog (fictitious data)
+        run: node scripts/qa-client-catalog-rate-limit.mjs
       - name: Supervised supplier submission (DHRU simulator, no real orders)
         run: node scripts/qa-supplier-orders-isolated.mjs
       - name: robots.txt, sitemap and canonical host

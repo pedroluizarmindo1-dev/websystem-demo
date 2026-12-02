@@ -200,7 +200,7 @@ export function mountClientArea(app,db,{adminGuard}){
   const r=run('INSERT INTO client_order_drafts(client_id,service_name,device_model,identifier,details_json,service_id) VALUES (?,?,?,?,?,?)',req.client.id,service,device,identifier,JSON.stringify({kind:kind||'legacy',details}),req.body?.service_id!=null?Number(req.body.service_id):null);
   event(req.client.id,'client_order_draft_create','success',req);res.status(201).json({id:Number(r.lastInsertRowid),status:'draft',charged:false,submitted_to_supplier:false});
  });
- router.get('/orders',requireClient,(req,res)=>res.json(all(`SELECT o.id,o.device_brand,o.device_model,o.status,o.payment_status,o.created_at,o.updated_at FROM orders o JOIN client_order_links l ON l.order_id=o.id WHERE l.client_id=? ORDER BY o.id DESC LIMIT 100`,req.client.id)));
+ router.get('/orders',requireClient,(req,res)=>res.json(all(`SELECT o.id,o.device_brand,o.device_model,s.name AS service_name,o.status,o.payment_status,o.created_at,o.updated_at FROM orders o JOIN client_order_links l ON l.order_id=o.id LEFT JOIN services s ON s.id=o.service_id WHERE l.client_id=? ORDER BY o.id DESC LIMIT 100`,req.client.id)));
  router.get('/orders/:id/history',requireClient,(req,res)=>{
   const id=Number(req.params.id);
   if(!Number.isSafeInteger(id)||id<1)return fail(res,400,'Pedido inválido');

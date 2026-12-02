@@ -86,8 +86,9 @@ try{
  const raceIds=new Set(race.filter(r=>r.status<300).map(r=>r.data.order_id));
  check(raceIds.size===1&&race.every(r=>r.status===200||r.status===201)&&await balance(A)===50000-expected(s1)-expected(s2),'concurrent checkouts of one draft create one order and one debit');
  const o2=[...raceIds][0];
- const mine=(await req('GET','/api/client/orders',{cookie:A.cookie})).data.map(o=>o.id);
+ const mineRows=(await req('GET','/api/client/orders',{cookie:A.cookie})).data;const mine=mineRows.map(o=>o.id);
  check(mine.includes(o1.id)&&mine.includes(o2),'orders visible in the client order list');
+ check(mineRows.find(o=>o.id===o1.id)?.service_name===s1.name,'client order list returns the service name for the order title');
  check(!(await req('GET','/api/client/orders',{cookie:B.cookie})).data.some(o=>o.id===o1.id),'client B does not see client A orders');
  const st=(await req('GET','/api/client/wallet/statement',{cookie:A.cookie})).data.transactions;
  check(st.filter(t=>t.type==='order_payment').length===2&&st.some(t=>t.type==='order_payment'&&t.delta_cents===-expected(s1)),'statement shows the order payments');
