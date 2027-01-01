@@ -4,7 +4,7 @@ agente: Principal
 data: 2027-01-01
 pr: 76
 branch: audit/daily-20261206
-base_sha: 19ff4719a104df68ae87c63c42f4ecf268a73717
+base_sha: 6b31f0d681319e390f2fd117cfdff111ef26e50f
 final_sha: pendente
 modulo: infrastructure / security / frontend / payments / docs
 depende_de: [PR-71, PR-72, PR-76]
